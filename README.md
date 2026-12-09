@@ -18,7 +18,7 @@ cd your-project
 callrules -a cursor          # or claude, codex, gemini, antigravity, copilot, generic, all
 ```
 
-Later: `callrules migrate . --apply` to update, `callrules doctor` to check your setup.
+Later: `callrules migrate . --apply` to update, `callrules doctor` to check your setup. Run `callrules --version` to see the installed version.
 
 ## Contents
 
@@ -31,6 +31,7 @@ Later: `callrules migrate . --apply` to update, `callrules doctor` to check your
 - [How it stays safe](#how-it-stays-safe)
 - [Reference](#reference)
 - [Development](#development)
+- [Releases](#releases)
 - [License](#license)
 
 ## Requirements
@@ -428,6 +429,20 @@ python3 -m unittest discover -s tests     # end-to-end tests in temp folders
 ```
 
 CI runs ruff, `doctor`, `build`, and the tests on Linux (Python 3.11–3.13) and macOS, plus a Windows smoke test. New generator behavior gets a test in `tests/test_callrules.py`.
+
+## Releases
+
+Release changes are listed in [CHANGELOG.md](CHANGELOG.md). Each release is marked
+by an annotated Git tag (`vMAJOR.MINOR.PATCH`) on `master`. While the project is
+on `0.x`, use a minor bump for features or breaking changes and a patch bump
+for fixes.
+
+1. On `master`, update `VERSION` in [bin/callrules](bin/callrules) and add the
+   matching version and date to the changelog.
+2. Run the development checks above and confirm `callrules --version` reports
+   the new version.
+3. Commit the changes and tag that commit. For example, for version `0.1.1`:
+   `git tag -a v0.1.1 -m "callrules 0.1.1"`.
 
 ## License
 

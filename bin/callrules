@@ -2,6 +2,7 @@
 """callrules: install agent rules, skills, and MCP from ~/AgentRules into a project (one setup for all).
 
 Commands:
+  callrules --version
   callrules [install] [DIR] [-a cursor,claude,codex,gemini,antigravity,copilot,generic|all] [-w add] [-x drop] [--no-mcp] [-n]
   (per-machine skill/MCP choices: ~/AgentRules/local.toml overrides manifest.toml; see README)
   callrules migrate [DIR] [--apply]   (dry-run by default; only updates files you have not edited)
@@ -23,6 +24,7 @@ if sys.version_info < (3, 11):
 import argparse, datetime, hashlib, json, os, re, shutil, subprocess, tempfile, time, tomllib  # noqa: E401, E402
 from pathlib import Path  # noqa: E402
 
+VERSION = "0.1.0"
 ROOT = Path(os.environ.get("AGENTRULES_HOME", str(Path.home() / "AgentRules"))).resolve()
 LOCAL = ROOT / "local.toml"
 LOCAL_DIR = ROOT / "local"
@@ -929,7 +931,7 @@ def mcp_handshake(e, timeout=90):
         return f": {lines[-1].strip()[:160]}" if lines else ""
     try:
         msg = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-               "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "callrules", "version": "1"}}}
+               "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "callrules", "version": VERSION}}}
         p.stdin.write((json.dumps(msg) + "\n").encode())
         p.stdin.flush()
         lines = queue.Queue()
@@ -1503,6 +1505,7 @@ def main():
         return 0
     cmd = argv.pop(0) if argv and argv[0] in CMDS else "install"
     ap = argparse.ArgumentParser(prog=f"callrules {cmd}")
+    ap.add_argument("--version", action="version", version=f"callrules {VERSION}")
     ap.add_argument("dir", nargs="?", default=".")
     ap.add_argument("-p", "--profile", help="deprecated: one setup for all, this option is ignored")
     ap.add_argument("-a", "--agents", help="cursor,claude,codex,gemini,antigravity,copilot,generic or all")
