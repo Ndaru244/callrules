@@ -231,7 +231,7 @@ def mcp_reconcile(cur, want, tracked, mode):
 
 def toml_set(txt, n, e):
     """Replace, remove, or add the [mcp_servers.<n>] table in TOML text without touching the rest."""
-    pat = re.compile(rf'^\[mcp_servers\.["\']?{re.escape(n)}["\']?\][^\n]*\n?(?:(?!\[)[^\n]*(?:\n|$))*', re.M)
+    pat = re.compile(rf'^[ \t]*\[mcp_servers\.["\']?{re.escape(n)}["\']?\][^\n]*\n?(?:(?![ \t]*\[)[^\n]*(?:\n|$))*', re.M)
     new = toml_servers({n: e}) if e is not None else ""
     m = pat.search(txt)
     if m:
@@ -402,6 +402,8 @@ def plan(m, sel, agents, target=None, kit=False):
 
     # mcp (always planned, even when empty, so old unedited servers can be removed)
     for a in agents:
+        if a not in MCP_FILES and a != "codex":
+            continue
         servers = {n: mcp_entry(m["mcp"][n], a) for n in sel["mcp"]}
         if a in MCP_FILES:
             f, key = MCP_FILES[a]
@@ -467,6 +469,28 @@ def apply(acts, target, mode, dry, old_lock):
                 for _, n, e in ops:
                     out = toml_set(out, n, e)
                 out = "" if not out.strip() else out
+                # Text replacement must preserve every unrelated TOML value.
+                # Unusual layouts (e.g. multiline strings) may resemble headers.
+                expected = dict(data)
+                expected[key] = dict(cur)
+                for op, n, e in ops:
+                    if op == "-":
+                        expected[key].pop(n, None)
+                    else:
+                        expected[key][n] = e
+                if not expected[key]:
+                    expected.pop(key)
+                try:
+                    parsed = tomllib.loads(out)
+                    if not parsed.get(key):
+                        parsed.pop(key, None)
+                except tomllib.TOMLDecodeError:
+                    parsed = None
+                if parsed != expected:
+                    note("skip", rel, "unsupported TOML layout, left untouched")
+                    if tracked:
+                        newf[rel] = oldf[rel]
+                    return
             if not dry:
                 if out:
                     write_bytes(p, out.encode(), replace=p.exists())
@@ -481,7 +505,9 @@ def apply(acts, target, mode, dry, old_lock):
             newf[rel] = {"mcp": newt, "src": "mcp"}
 
     gone = set()
-    planned = {a["path"] for a in acts}
+    # Legacy-link cleanup is not a desired output. A tracked link that is
+    # becoming a directory must be removed before its files are copied.
+    planned = {a["path"] for a in acts if a["kind"] != "unlink_old"}
     old_orphans = (old_lock or {}).get("orphans", {})
     for rel in sorted(set(oldf) | set(old_orphans)):
         p = target / rel
@@ -510,12 +536,17 @@ def apply(acts, target, mode, dry, old_lock):
         for d in p.parents:
             if d == target or target not in d.parents:
                 break
-            left = [f for f in d.rglob("*") if not f.is_dir() and str(f.relative_to(target)) not in gone] if d.is_dir() else []
+            if d.is_symlink() or not d.is_dir():
+                break
+            left = [f for f in d.iterdir() if str(f.relative_to(target)) not in gone]
             if left:
                 break
+            if not dry:
+                try:
+                    d.rmdir()
+                except OSError:
+                    break
             gone.add(str(d.relative_to(target)))
-            if not dry and d.is_dir():
-                shutil.rmtree(d)
 
     for a in acts:
         rel, p = a["path"], target / a["path"]

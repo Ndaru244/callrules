@@ -83,6 +83,21 @@ class Install(Base):
 
 
 class Options(Base):
+    def test_remote_mcp_with_all_and_generic(self):
+        import tomllib
+        self.cr("-a", "all", "-w", "context7", "-n", *FAST)
+        self.assertEqual(list(self.t.iterdir()), [])
+        self.cr("-a", "all", "-w", "context7", *FAST)
+        for rel, key in ((".cursor/mcp.json", "mcpServers"), (".mcp.json", "mcpServers"),
+                         (".agents/mcp_config.json", "mcpServers"), (".gemini/settings.json", "mcpServers"),
+                         (".vscode/mcp.json", "servers")):
+            self.assertIn("context7", json.loads((self.t / rel).read_text(encoding="utf-8"))[key])
+        cfg = tomllib.loads((self.t / ".codex/config.toml").read_text(encoding="utf-8"))
+        self.assertIn("context7", cfg["mcp_servers"])
+        self.cr("migrate", "--apply", "-a", "generic")
+        self.assertTrue((self.t / "AGENTS.md").is_file())
+        self.assertFalse(any("mcp" in info for info in self.lock()["files"].values()))
+
     def test_without_is_remembered_and_resettable(self):
         self.cr("-a", "cursor", "-x", "design-taste-frontend,playwright")
         self.assertFalse((self.t / ".agents/skills/design-taste-frontend").exists())
@@ -117,6 +132,59 @@ class Options(Base):
 
 
 class Safety(Base):
+    def test_shared_skills_become_copies_for_claude_only(self):
+        self.cr("-a", "cursor,claude", *FAST)
+        skill = self.t / ".claude/skills/systematic-debugging"
+        contents = {p.relative_to(skill): p.read_bytes() for p in skill.rglob("*") if p.is_file()}
+        lock_before = (self.t / ".callrules.lock").read_bytes()
+        self.cr("migrate", "-a", "claude")
+        self.assertTrue(skill.is_symlink())
+        self.assertEqual((self.t / ".callrules.lock").read_bytes(), lock_before)
+        self.assertEqual((skill / "SKILL.md").read_bytes(), contents[Path("SKILL.md")])
+        self.cr("migrate", "--apply", "-a", "claude")
+        self.assertTrue(skill.is_dir())
+        self.assertFalse(skill.is_symlink())
+        for rel, data in contents.items():
+            self.assertEqual((skill / rel).read_bytes(), data)
+        self.assertFalse((self.t / ".agents/skills").exists())
+        self.assertRegex(self.cr("-a", "claude").stdout, r"summary: ok \d+\n")
+
+    def test_claude_transition_keeps_user_retargeted_skill_link(self):
+        self.cr("-a", "cursor,claude", *FAST)
+        own = self.t / "own-skill"
+        own.mkdir()
+        (own / "SKILL.md").write_text("user skill\n", encoding="utf-8")
+        skill = self.t / ".claude/skills/systematic-debugging"
+        skill.unlink()
+        skill.symlink_to(own, target_is_directory=True)
+        self.cr("migrate", "--apply", "-a", "claude")
+        self.assertTrue(skill.is_symlink())
+        self.assertEqual(skill.resolve(), own)
+        self.assertEqual((own / "SKILL.md").read_text(encoding="utf-8"), "user skill\n")
+        self.assertEqual(sorted(p.name for p in own.iterdir()), ["SKILL.md"])
+
+    def test_cleanup_keeps_user_directory_symlink(self):
+        self.cr("-a", "cursor", *FAST)
+        own = self.t / "personal"
+        own.mkdir()
+        (own / "keep.txt").write_text("keep\n", encoding="utf-8")
+        link = self.t / ".cursor/personal"
+        link.symlink_to(own, target_is_directory=True)
+        self.cr("migrate", "-a", "claude")
+        self.assertTrue(link.is_symlink())
+        self.cr("migrate", "--apply", "-a", "claude")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual((link / "keep.txt").read_text(encoding="utf-8"), "keep\n")
+        self.assertFalse((self.t / ".cursor/rules").exists())
+
+    def test_cleanup_keeps_user_empty_directory(self):
+        self.cr("-a", "cursor", *FAST)
+        own = self.t / ".cursor/personal"
+        own.mkdir()
+        self.cr("migrate", "--apply", "-a", "claude")
+        self.assertTrue(own.is_dir())
+        self.assertFalse((self.t / ".cursor/rules").exists())
+
     def test_edited_file_never_overwritten(self):
         self.cr("-a", "cursor", *FAST)
         f = self.t / ".cursor/rules/00-main.mdc"
@@ -362,6 +430,59 @@ class Authoring(Scratch):
 
 
 class Mcp(Scratch):
+    def test_codex_toml_indented_headers_keep_user_tables(self):
+        import tomllib
+        for indent in ("", "  "):
+            with self.subTest(indent=indent):
+                shutil.copy(ROOT / "manifest.toml", self.home)
+                project = self.t / f"project-{len(indent)}"
+                project.mkdir()
+                self.cr("-a", "codex", "-x", "design-taste-frontend,playwright", cwd=project)
+                p = project / ".codex/config.toml"
+                personal = '\n  [mcp_servers.personal]\ncommand = "personal-server"\n\n\t[projects."/my/project"]\ntrust_level = "trusted"\n'
+                txt = p.read_text(encoding="utf-8").replace('[mcp_servers.codebase-memory-mcp]',
+                                                           indent + '[mcp_servers."codebase-memory-mcp"]') + personal
+                p.write_text(txt, encoding="utf-8")
+                before = tomllib.loads(txt)
+                self.set_cbm_args(["--fast", indent])
+                self.cr("migrate", cwd=project)
+                self.assertEqual(p.read_text(encoding="utf-8"), txt)
+                self.cr("migrate", "--apply", cwd=project)
+                after = tomllib.loads(p.read_text(encoding="utf-8"))
+                before["mcp_servers"]["codebase-memory-mcp"]["args"] = ["--fast", indent]
+                self.assertEqual(after, before)
+                self.assertTrue(p.read_text(encoding="utf-8").endswith(personal.lstrip("\n")))
+                self.cr("migrate", "--apply", "-x", "design-taste-frontend,playwright,codebase-memory-mcp", cwd=project)
+                before["mcp_servers"].pop("codebase-memory-mcp")
+                self.assertEqual(tomllib.loads(p.read_text(encoding="utf-8")), before)
+                self.assertTrue(p.read_text(encoding="utf-8").endswith(personal.lstrip("\n")))
+
+    def test_codex_toml_unsupported_layout_is_untouched(self):
+        import tomllib
+        self.cr("-a", "codex", "-x", "design-taste-frontend,playwright")
+        p = self.t / ".codex/config.toml"
+        server = tomllib.loads(p.read_text(encoding="utf-8"))["mcp_servers"]["codebase-memory-mcp"]
+        txt = ('mcp_servers = { codebase-memory-mcp = { command = ' + json.dumps(server["command"])
+               + ', args = ' + json.dumps(server["args"]) + ' } }\n')
+        p.write_text(txt, encoding="utf-8")
+        tracked = self.lock()["files"][".codex/config.toml"]
+        self.set_cbm_args(["--fast"])
+        out = self.cr("migrate", "--apply").stdout
+        self.assertIn("unsupported TOML layout", out)
+        self.assertEqual(p.read_text(encoding="utf-8"), txt)
+        self.assertEqual(self.lock()["files"][".codex/config.toml"], tracked)
+
+    def test_build_with_remote_mcp_in_local_setup(self):
+        (self.home / "local.toml").write_text(
+            '[setup]\nskills = ["systematic-debugging"]\nmcp = ["context7"]\n', encoding="utf-8")
+        self.cr("build", cwd=self.home)
+        for agent in ("cursor", "claude", "codex", "gemini", "antigravity", "copilot", "generic"):
+            lock = json.loads((self.home / "kits" / agent / "files/.callrules.lock").read_text(encoding="utf-8"))
+            servers = [info["mcp"] for info in lock["files"].values() if "mcp" in info]
+            self.assertEqual(len(servers), 0 if agent == "generic" else 1)
+            if servers:
+                self.assertEqual(list(servers[0]), ["context7"])
+
     def set_cbm_args(self, args):
         p = self.home / "manifest.toml"
         txt = p.read_text(encoding="utf-8").replace('command = "codebase-memory-mcp"\nargs = []',
