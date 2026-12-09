@@ -1,0 +1,18 @@
+# callrules: never indexed (.cbmignore = codebase-memory-mcp, .graphifyignore = graphify). [user] private_paths are added below.
+graphify-out/
+.env
+.env.*
+*.env
+*.sql
+*.sql.gz
+*.dump
+dumps/
+dump/
+backup*/
+*.pem
+*.key
+*.kdbx
+*.gpg
+{{private_paths_lines}}
+node_modules/
+vendor/

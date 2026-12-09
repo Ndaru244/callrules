@@ -1,0 +1,39 @@
+# Copy to local.toml (gitignored) and edit. local.toml overrides manifest.toml:
+# tables merge per key, lists are replaced whole. Check the result: callrules doctor / callrules list.
+
+# Who the agent works for. Rendered into rules, local skills, and the index ignore files.
+# [user]
+# name = "Ndaru"
+# language = "Indonesian"
+# private_paths = ["finance/", ".vault/"]   # never read or indexed
+
+# Default agents when -a is not given.
+# [defaults]
+# agents = ["cursor", "claude"]
+
+# Change the default selection without copying the lists (follows upstream changes).
+# Available names: the [skills.*] and [mcp.*] tables in manifest.toml, plus your own.
+# `callrules new rule|skill ... --local` fills rules_add / skills_add for you.
+# [setup]
+# skills_add = ["test-quality"]
+# skills_drop = ["design-taste-frontend", "antislop-pixel"]
+# rules_add = ["90-my-style"]            # your rules live in local/rules/ and win over the defaults
+# mcp_drop = ["playwright"]
+# skills = ["find-skills", "git-commit"] # or REPLACE a whole list
+
+# MCP: change a built-in server (only the keys that change), then `callrules migrate . --apply` in each project.
+# A command without `/` is looked up on PATH at install; `{browser}` = installed Brave/Chrome/Chromium.
+# [mcp.codebase-memory-mcp]
+# command = "/usr/local/bin/codebase-memory-mcp"
+# [mcp.playwright]
+# args = ["-y", "@playwright/mcp@latest", "--browser", "chromium", "--headless", "--executable-path", "{browser}"]
+
+# New MCP server: define it here, then use it per project (`callrules -a cursor -w graphify`)
+# or for every project through [setup] mcp above. Check with `callrules doctor --mcp`.
+# [mcp.graphify]
+# command = "graphify-mcp"        # needs: pip install --user "graphifyy[mcp]"
+# args = []
+
+# Shorter skill description (saves tokens in every conversation).
+# [skills.design-taste-frontend]
+# description = "Marketing websites only: landing and company pages."

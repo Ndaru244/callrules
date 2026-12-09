@@ -1,0 +1,12 @@
+kits/
+kits.tmp/
+local.toml
+local/
+*.callrules-tmp
+__pycache__/
+
+# local
+.cursor/
+.claude/
+tests/
+.github/

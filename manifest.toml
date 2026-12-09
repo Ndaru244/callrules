@@ -1,0 +1,164 @@
+# callrules manifest: one source for rules, skills, and MCP (one setup for all).
+# Rules say WHAT/WHEN (short, in rules/). Skills say HOW (skills/). Each instruction lives in one place.
+# Rule numbers: 00-09 core | 10-19 access (skills/MCP/CLI) | 20-29 dev workflow
+#               30-49 domain (glob rules, active only when files match) | 50-79 project-specific | 90+ local overrides
+# `when` on a skill = summary for `callrules list`; NOT loaded into agents (they read the SKILL.md description).
+# `origin` on a local skill = upstream it was adapted from (license file kept in the skill folder).
+# `description` on a skill (optional) = replaces the SKILL.md description at install (saves metadata tokens; vendor copy stays intact).
+# Per-machine changes go in local.toml (see local.example.toml), not here.
+
+[defaults]
+agents = ["cursor"]
+
+# Rendered into rules, local skills, and templates at install/build. Override in local.toml.
+[user]
+name = "the user"                                  # {{user}} / {{User}}, e.g. "Ndaru"
+language = "the language the user writes in"       # {{language}}, e.g. "Indonesian"
+private_paths = []                                 # never read or indexed, e.g. ["finance/", ".vault/"]
+
+[setup]
+rules = ["00-main", "10-dynamic-access", "20-coding", "30-frontend"]
+skills = ["find-skills", "systematic-debugging", "git-commit",
+          "antislop", "antislop-ui", "antislop-layoutmobile", "antislop-human", "antislop-copywriting", "antislop-pixel",
+          "design-taste-frontend", "playwright-cli"]
+mcp = ["codebase-memory-mcp", "playwright"]
+files = ["cbmignore", "graphifyignore"]
+
+# Not installed by default: --with test-quality,accessibility,ponytail,context7
+[optional]
+skills = ["test-quality", "accessibility", "ponytail"]
+mcp = ["context7"]
+
+# Overlapping skills. kind=conflict -> doctor/install warn when both are active.
+# kind=note -> already split by a rule or by role; recorded only.
+[[overlap]]
+skills = ["accessibility", "antislop-human"]
+kind = "conflict"
+note = "both review a11y; antislop-human is installed, use one of them"
+[[overlap]]
+skills = ["design-taste-frontend", "antislop"]
+kind = "note"
+note = "split by rule 30-frontend: taste = landing/company pages, antislop = app UI"
+[[overlap]]
+skills = ["ponytail"]
+kind = "note"
+note = "the core of ponytail is in rule 20-coding (code-file glob); -w ponytail only for the full version (duplicate)"
+[[overlap]]
+skills = ["codebase-memory-mcp"]
+kind = "note"
+note = "graphify (global CLI, not MCP) = alternative code index; split by rule 10: MCP first, graphify when the MCP is missing or slow, or graphify-out/ exists"
+[[overlap]]
+skills = ["playwright-cli", "playwright"]
+kind = "note"
+note = "split by rule 10: MCP for interactive exploration, CLI for routine checks/E2E/viewport"
+
+# ---------- skills ----------
+[skills.find-skills]
+path = "skills/local/find-skills"
+origin = "https://github.com/vercel-labs/skills (MIT), modified"
+when = "search/install new skills, incl. stack-specific ones (only after the user agrees)"
+[skills.systematic-debugging]
+path = "skills/local/systematic-debugging"
+origin = "https://github.com/obra/superpowers (MIT), condensed"
+when = "bugs, failing tests, odd behavior: root cause first"
+[skills.git-commit]
+path = "skills/local/git-commit"
+origin = "https://github.com/github/awesome-copilot (MIT), shorter description"
+when = "commits, only when the user asks"
+[skills.ponytail]
+path = "skills/vendor/ponytail/ponytail"
+vendor = "ponytail"
+when = "optional: full coding-discipline skill (its core is in rule 20-coding)"
+description = "Smallest complete change and a reply readable in one pass. Use on coding tasks, or when the user says 'ponytail', 'be lazy', 'simplest solution', 'yagni', or complains about over-engineering. Levels: lite, full, ultra."
+[skills.antislop]
+path = "skills/vendor/anti-slop/antislop"
+vendor = "anti-slop"
+when = "core UI/copy/comment filter (mode during); for new screens and redesigns"
+[skills.antislop-ui]
+path = "skills/vendor/anti-slop/antislop-ui"
+vendor = "anti-slop"
+when = "app/dashboard UI: layout, color, components, motion"
+[skills.antislop-layoutmobile]
+path = "skills/vendor/anti-slop/antislop-layoutmobile"
+vendor = "anti-slop"
+when = "responsive layout, breakpoints, overflow, tap targets"
+[skills.antislop-human]
+path = "skills/vendor/anti-slop/antislop-human"
+vendor = "anti-slop"
+when = "accessibility: contrast, keyboard, focus, states"
+[skills.antislop-copywriting]
+path = "skills/vendor/anti-slop/antislop-copywriting"
+vendor = "anti-slop"
+when = "UI text: headlines, CTAs, error messages"
+[skills.antislop-pixel]
+path = "skills/vendor/anti-slop/antislop-pixel"
+vendor = "anti-slop"
+when = "pixel clone from screenshot/URL, measured design.md"
+description = "Reproduce a web UI 1:1, or extract a measured design.md spec, from screenshots, live URLs, or screen recordings. Use only when asked to clone a UI or measure a reference design."
+[skills.design-taste-frontend]
+path = "skills/vendor/taste-skill/design-taste-frontend"
+vendor = "taste-skill"
+heavy = true
+when = "ONLY landing/company pages, not app UI"
+description = "Build, redesign, restyle, polish, or review a marketing website (landing page, company, product, shop, SaaS, AI, dev-tool, or game site), as static HTML/CSS or in React, Next.js, Vue, Svelte, Astro, or Tailwind, or when a page looks generic or 'AI-made'. Plain copy, real photos, browser finish gate. Never for app/dashboard UI."
+[skills.playwright-cli]
+path = "skills/vendor/playwright-cli/playwright-cli"
+vendor = "playwright-cli"
+when = "routine browser checks/E2E via CLI (fewer tokens)"
+[skills.test-quality]
+path = "skills/vendor/awesome-agent-skills/test-quality"
+vendor = "awesome-agent-skills"
+when = "test quality (TypeScript focus)"
+description = "Quality standards for individual automated tests (TypeScript): assert behavior, meaningful assertions, deterministic tests, sensible test doubles. Use when writing or reviewing tests, or fixing brittle, flaky, or over-mocked tests."
+[skills.accessibility]
+path = "skills/vendor/awesome-agent-skills/accessibility"
+vendor = "awesome-agent-skills"
+when = "a11y review, WCAG 2.2 AA (overlaps antislop-human, see [[overlap]])"
+description = "Web accessibility review (WCAG 2.2 AA, WAI-ARIA): semantics, accessible names, keyboard and focus, forms, contrast, motion, live regions, a11y testing. Use when building or reviewing UI for accessibility, a11y, WCAG, ARIA, or screen readers."
+
+# ---------- MCP (max 2 per project) ----------
+# A command without `/` is looked up on PATH at install (written as a full path in the project config).
+# `{browser}` = installed Brave/Chrome/Chromium; none -> the flag is dropped (Playwright uses its own Chromium).
+# Change a definition here, then `callrules migrate . --apply` in a project: unedited servers are updated.
+[mcp.codebase-memory-mcp]
+command = "codebase-memory-mcp"
+args = []
+[mcp.playwright]
+command = "npx"
+args = ["-y", "@playwright/mcp@latest", "--browser", "chromium", "--executable-path", "{browser}"]
+[mcp.context7]
+url = "https://mcp.context7.com/mcp"
+cloud = true
+
+# ---------- template files ----------
+[files.cbmignore]
+src = "templates/indexignore"
+dest = ".cbmignore"
+[files.graphifyignore]
+src = "templates/indexignore"
+dest = ".graphifyignore"
+
+# ---------- vendor (pinned; never run their installers) ----------
+[vendor.ponytail]
+repo = "https://github.com/DietrichGebert/ponytail"
+commit = "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10"
+license = "MIT"
+[vendor.anti-slop]
+repo = "https://github.com/miqdadbadjuber/anti-slop"
+commit = "aff9f88931fd0b168d4d350e6a94c17cd9682c7e"
+license = "MIT"
+[vendor.taste-skill]
+repo = "https://github.com/Leonxlnx/taste-skill"
+commit = "952435f63acece7d2fcb4b4d3c1786c1c43603e0"
+license = "MIT"
+[vendor.playwright-cli]
+repo = "https://github.com/microsoft/playwright-cli"
+commit = "57a222af808cdabefb76413a8f4f10f8562e4ca2"
+license = "Apache-2.0"
+[vendor.awesome-agent-skills]
+repo = "https://github.com/danielteles/awesome-agent-skills"
+commit = "2b817480020ca1457f3c93b3509880f932a3cd01"
+license = "CC-BY-4.0"
+
+# Not vendored (optional, install by hand if needed):
+# ui-ux-pro-max: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill (overlaps antislop; do not run `uipro init`)
