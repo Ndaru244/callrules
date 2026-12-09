@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Updated the README with a multi-agent quick start, migration preview, and
+  guidance for projects that already have an `AGENTS.md`.
+
 ## 0.1.0 — 2026-12-09
 
 First versioned release. Includes the CLI for installing, inspecting, and

@@ -1,24 +1,36 @@
 # callrules
 
-Token-efficient rules, skills, and MCP config for AI coding agents, plus a zero-dependency installer that puts the same setup into any project.
+Install the same **rules, agent skills, and Model Context Protocol (MCP) configuration** for your AI coding agents across projects. Update managed files while keeping your local edits.
 
-Works with **Cursor, Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot**, and any agent that reads `AGENTS.md`.
+callrules supports **Cursor, Claude Code, Codex, Gemini CLI, Antigravity, and GitHub Copilot**, plus other agents that read `AGENTS.md`.
 
-- **Lean.** About 1.8K tokens are always loaded. Coding and UI rules load only when matching files are touched; heavy skills only when a task needs them.
-- **Safe.** Never overwrites files you edited; updates only what it installed.
-- **Yours.** Your profile, skills, MCP servers, and own rules live in `local.toml` and `local/`, so updates never conflict.
-- **Simple.** One Python 3.11+ file, standard library only.
+- Start with a curated setup for coding, debugging, UI work, and browser checks.
+- Keep personal defaults in `local.toml` and add rules or skills for individual projects.
+- Run the installer with Python 3.11+ and Git. No Python packages to install.
+
+[Latest release](https://github.com/Ndaru244/callrules/releases/latest) · [Changelog](CHANGELOG.md)
 
 ## Quick start
 
+On Linux or macOS, clone callrules and preview a setup for Codex and Claude Code from your project directory. For Windows and a permanent `callrules` command, see [Install](#install).
+
 ```bash
 git clone https://github.com/Ndaru244/callrules ~/AgentRules
-mkdir -p ~/.local/bin && ln -s ~/AgentRules/bin/callrules ~/.local/bin/callrules   # Windows: see Install
-cd your-project
-callrules -a cursor          # or claude, codex, gemini, antigravity, copilot, generic, all
+cd /path/to/your-project
+python3 ~/AgentRules/bin/callrules -a codex,claude --dry-run
+python3 ~/AgentRules/bin/callrules -a codex,claude
 ```
 
-Later: `callrules migrate . --apply` to update, `callrules doctor` to check your setup. Run `callrules --version` to see the installed version.
+### Update a project without losing local edits
+
+After updating your AgentRules checkout, preview the migration from your project directory, then apply it:
+
+```bash
+python3 ~/AgentRules/bin/callrules migrate .
+python3 ~/AgentRules/bin/callrules migrate . --apply
+```
+
+The installer tracks managed files in `.callrules.lock`, so migrations can skip files you edited. If your project already has its own `AGENTS.md`, see [how callrules handles existing files](#how-it-stays-safe).
 
 ## Contents
 
@@ -119,6 +131,7 @@ callrules migrate . --apply      # update what you have not edited (dry run with
 callrules status                 # managed files: ok / edited / missing
 callrules doctor [--mcp]         # sources, token overhead, tools, MCP (--mcp starts each server)
 callrules list                   # what the setup contains
+callrules --version              # installed callrules version
 ```
 
 <details>
@@ -149,7 +162,8 @@ robocopy "$HOME\AgentRules\kits\claude\files" . /E /XC /XN /XO     # Windows
 | | Copy a kit | `callrules -a <agent>` |
 |---|---|---|
 | Existing files | kept | kept |
-| Existing MCP config / `AGENTS.md` | paste by hand (snippet in `kits/<agent>/README.md`) | merged automatically |
+| Existing MCP config | Paste by hand using the snippet in `kits/<agent>/README.md` | Merged per server |
+| Existing user-owned `AGENTS.md` | Add rules by hand | Kept as-is. Add rules by hand for agents that need it. |
 | Later updates | `callrules migrate . --apply` (the kit ships a lockfile) | `callrules migrate . --apply` |
 | Works on another machine | yes, zip `kits/<agent>/` | needs this repo |
 
@@ -380,7 +394,8 @@ callrules vendor update [pack]       # update, then doctor + build
 - `migrate` replaces only files that still match what it installed (sha256 in `.callrules.lock`).
 - Generated files that are no longer used are removed only if unedited; edited ones are reported.
 - MCP config is merged per server; your servers, your edits, and the rest of the file are kept. Invalid JSON/TOML is left untouched.
-- A user-owned `AGENTS.md` is never touched. Installing into `/`, `~`, or this repo is refused.
+- An existing `AGENTS.md` without a callrules block is kept as-is. For agents that need these rules in `AGENTS.md`, copy the block from `kits/<agent>/files/AGENTS.md` after running `callrules build`.
+- Installing into `/`, `~`, or this repo is refused.
 
 ## Reference
 
