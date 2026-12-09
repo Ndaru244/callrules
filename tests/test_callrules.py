@@ -159,7 +159,7 @@ class Safety(Base):
         skill.symlink_to(own, target_is_directory=True)
         self.cr("migrate", "--apply", "-a", "claude")
         self.assertTrue(skill.is_symlink())
-        self.assertEqual(skill.resolve(), own)
+        self.assertEqual(skill.resolve(), own.resolve())
         self.assertEqual((own / "SKILL.md").read_text(encoding="utf-8"), "user skill\n")
         self.assertEqual(sorted(p.name for p in own.iterdir()), ["SKILL.md"])
 
