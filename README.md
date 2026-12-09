@@ -29,7 +29,7 @@ Nothing optional is required: `callrules doctor` lists what is missing, and the 
 
 ```bash
 python3 --version                                    # 3.11 or newer
-git clone https://github.com/<you>/AgentRules ~/AgentRules
+git clone https://github.com/Ndaru244/callrules ~/AgentRules
 mkdir -p ~/.local/bin && ln -s ~/AgentRules/bin/callrules ~/.local/bin/callrules
 callrules doctor
 ```
@@ -49,7 +49,7 @@ On distributions that ship an older Python (e.g. Ubuntu 22.04 has 3.10), install
 
 ```bash
 brew install python git node ripgrep fd jq shellcheck ast-grep    # Homebrew; python gives 3.12+
-git clone https://github.com/<you>/AgentRules ~/AgentRules
+git clone https://github.com/Ndaru244/callrules ~/AgentRules
 mkdir -p ~/.local/bin && ln -s ~/AgentRules/bin/callrules ~/.local/bin/callrules
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 callrules doctor
@@ -65,7 +65,7 @@ In PowerShell:
 ```powershell
 winget install Python.Python.3.13 Git.Git OpenJS.NodeJS.LTS BurntSushi.ripgrep.MSVC sharkdp.fd jqlang.jq koalaman.shellcheck
 # open a new terminal so PATH picks up the new tools
-git clone https://github.com/<you>/AgentRules $HOME\AgentRules
+git clone https://github.com/Ndaru244/callrules $HOME\AgentRules
 [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$HOME\AgentRules\bin", "User")
 # open a new terminal again, then:
 callrules doctor
