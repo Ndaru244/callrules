@@ -1,6 +1,6 @@
 # Third-party notices
 
-The MIT license in [`LICENSE`](LICENSE) covers `bin/`, `rules/`, `templates/`, `docs/`, and the documentation. The skills below come from other projects and keep their own licenses; each folder contains the upstream license text.
+The MIT license in [`LICENSE`](LICENSE) covers `bin/`, `rules/`, `templates/`, `tests/`, `docs/`, and the documentation. The skills below come from other projects and keep their own licenses; each folder contains the upstream license text.
 
 ## Adapted skills (`skills/local/`)
 

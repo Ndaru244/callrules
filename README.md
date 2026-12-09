@@ -74,7 +74,7 @@ npm install -g @ast-grep/cli @playwright/cli@latest                 # optional
 
 `bin\callrules.cmd` runs the script with the `py` launcher (or `python`), so `callrules` works in cmd and PowerShell. Without the shim: `py -3 $HOME\AgentRules\bin\callrules doctor`.
 
-Windows notes: skill folders shared by Cursor and Claude are copied instead of symlinked (symlinks need admin rights or Developer Mode); Brave and Chrome are detected in `Program Files` and `%LOCALAPPDATA%`. callrules is developed and tested on Linux; macOS and Windows are supported on a best-effort basis, so please report issues.
+Windows notes: skill folders shared by Cursor and Claude are copied instead of symlinked (symlinks need admin rights or Developer Mode); Brave and Chrome are detected in `Program Files` and `%LOCALAPPDATA%`. CI runs the full test suite on Linux and macOS and a smoke test on Windows (install, migrate, build, the `.cmd` shim); please report issues.
 
 ## Use it in a project
 
@@ -387,6 +387,7 @@ AgentRules/
 ├── skills/vendor/<pack>/  pinned third-party skills + LICENSE: ponytail, anti-slop, taste-skill, playwright-cli, awesome-agent-skills
 ├── templates/indexignore  becomes .cbmignore and .graphifyignore
 ├── docs/agents.md         per-agent conventions and sources
+├── tests/                 end-to-end tests (python3 -m unittest discover -s tests)
 └── kits/                  output of `callrules build` (gitignored)
 ```
 
@@ -407,12 +408,13 @@ Users edit `local.toml` and `local/`; contributors edit `rules/`, `skills/`, `ma
 ## Development
 
 ```bash
-callrules doctor      # must print OK
-callrules build       # regenerate kits/
+callrules doctor                          # must print OK
+callrules build
+python3 -m unittest discover -s tests     # end-to-end tests in temp folders (needs git)
 ```
 
-After changing `bin/callrules`, check an install in a scratch folder: `callrules install /tmp/demo -a cursor,claude`, a dry run (`-n`), `callrules migrate /tmp/demo`, and a rerun that reports only `ok`.
+CI (`.github/workflows/ci.yml`) runs ruff, `doctor`, `build`, and the tests on Linux (Python 3.11–3.13) and macOS, plus a non-blocking Windows smoke test. New generator behavior gets a test in `tests/test_callrules.py`.
 
 ## License
 
-[MIT](LICENSE) for callrules, the rules, templates, and docs. Skills keep their upstream licenses; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE) for callrules, the rules, templates, tests, and docs. Skills keep their upstream licenses; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

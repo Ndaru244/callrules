@@ -8,5 +8,3 @@ __pycache__/
 # local
 .cursor/
 .claude/
-tests/
-.github/
