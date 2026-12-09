@@ -295,6 +295,21 @@ class Scratch(Base):
 
 class LocalOverride(Scratch):
 
+    def test_checkout_is_detected_through_cli_symlink(self):
+        (self.home / "local.toml").write_text(
+            '[defaults]\nagents = ["codex"]\n[setup]\nskills = ["systematic-debugging"]\n',
+            encoding="utf-8",
+        )
+        launcher = self.t / "callrules"
+        launcher.symlink_to(self.home / "bin/callrules")
+        env = os.environ.copy()
+        env.pop("AGENTRULES_HOME", None)
+        result = subprocess.run([sys.executable, str(launcher), "--no-mcp"], cwd=self.t,
+                                env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.lock()["agents"], ["codex"])
+        self.assertTrue((self.t / ".agents/skills/systematic-debugging/SKILL.md").is_file())
+
     def test_local_toml_replaces_lists_and_merges_tables(self):
         (self.home / "local.toml").write_text(encoding="utf-8", newline="\n", data=
             '[defaults]\nagents = ["claude"]\n'

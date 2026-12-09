@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""callrules: install agent rules, skills, and MCP from ~/AgentRules into a project (one setup for all).
+"""callrules: install agent rules, skills, and MCP from a callrules checkout into a project (one setup for all).
 
 Commands:
   callrules --version
   callrules [install] [DIR] [-a cursor,claude,codex,gemini,antigravity,copilot,generic|all] [-w add] [-x drop] [--no-mcp] [-n]
-  (per-machine skill/MCP choices: ~/AgentRules/local.toml overrides manifest.toml; see README)
+  (per-machine skill/MCP choices: local.toml overrides manifest.toml in the source checkout; see README)
   callrules migrate [DIR] [--apply]   (dry-run by default; only updates files you have not edited)
-  callrules build                     (render copy-paste kits into ~/AgentRules/kits/<agent>/files + README.md)
+  callrules build                     (render copy-paste kits into kits/<agent>/files + README.md in the source checkout)
   callrules doctor [DIR]              (sources, token overhead, CLI tools, MCP, project status; --mcp starts each server)
   callrules status [DIR] | list
 
@@ -25,7 +25,9 @@ import argparse, datetime, hashlib, json, os, re, shutil, subprocess, tempfile, 
 from pathlib import Path  # noqa: E402
 
 VERSION = "0.1.0"
-ROOT = Path(os.environ.get("AGENTRULES_HOME", str(Path.home() / "AgentRules"))).resolve()
+CHECKOUT = Path(__file__).resolve().parent.parent
+DEFAULT_ROOT = CHECKOUT if (CHECKOUT / "manifest.toml").is_file() else Path.home() / "AgentRules"
+ROOT = Path(os.environ.get("AGENTRULES_HOME", str(DEFAULT_ROOT))).resolve()
 LOCAL = ROOT / "local.toml"
 LOCAL_DIR = ROOT / "local"
 TODO_MARK = "TODO(callrules)"
@@ -364,7 +366,7 @@ def plan(m, sel, agents, target=None, kit=False):
         for r in cond:
             acts += native_glob_files(r, agents)
         if any(a in agents for a in NO_GLOB):
-            print("  ! codex/gemini/generic need AGENTS.md: copy the block from ~/AgentRules/kits/<agent>/files/AGENTS.md by hand")
+            print("  ! codex/gemini/generic need AGENTS.md: run callrules build and copy the block from kits/<agent>/files/AGENTS.md in the source checkout")
     else:
         parts = [r.body.strip() for r in always]
         if cond_in_agents_md:
@@ -594,7 +596,7 @@ def apply(acts, target, mode, dry, old_lock):
                 if not dry:
                     p.unlink()
                 gone.add(rel)
-                note("update", rel, "symlink to ~/AgentRules -> real copy")
+                note("update", rel, "symlink to the source checkout -> real copy")
         elif k == "link":
             if removed or not os.path.lexists(p):
                 if not dry:
@@ -682,7 +684,7 @@ def check_target(target):
     if t in (Path("/"), Path.home().resolve()):
         die(f"refusing to install into {t}")
     if t == ROOT or ROOT in t.parents and (ROOT / "kits") not in [t, *t.parents]:
-        die("refusing to install inside ~/AgentRules (except kits/)")
+        die("refusing to install inside the callrules checkout (except kits/)")
 
 
 def run(target, agents, with_, no_mcp, mode, dry, write_lock=True, verbose=False, quiet=False, kit=False, without=()):
@@ -795,7 +797,7 @@ def check_sources(m):
         if f.stem not in used_rules:
             warns.append(f"rule {f.name}: not listed in [setup] rules")
         if num >= 50 and not own:
-            warns.append(f"rule {f.name}: numbers 50+ are project-specific; put it in the project, not in AgentRules")
+            warns.append(f"rule {f.name}: numbers 50+ are project-specific; put it in the project, not in the callrules checkout")
         if TODO_MARK in r.text:
             warns.append(f"rule {f.name}: still contains placeholder `{TODO_MARK}`")
     for sk in [*(ROOT / "skills" / "local").glob("*/SKILL.md"), *(LOCAL_DIR / "skills").glob("*/SKILL.md")]:
@@ -855,7 +857,7 @@ def check_sources(m):
 def doctor(target=None, check_mcp=False):
     m = manifest()
     errs, warns, infos, _ = check_sources(m)
-    print("== Sources ~/AgentRules")
+    print(f"== Sources {ROOT}")
     for e in errs:
         print("  ERROR " + e)
     for w in warns:
@@ -1114,11 +1116,10 @@ def kit_readme(m, agent, kitdir):
     snip = mcp_snippet(m, sel, agent)
     mcpfile = MCP_FILES.get(agent, (".codex/config.toml" if agent == "codex" else None, None))[0]
     heavy = [s for s in sel["skills"] if m["skills"][s].get("heavy")]
-    kit = f"~/AgentRules/kits/{agent}"
     L = [f"# Kit {info['label']}", "",
          f"Ready to copy. `files/` mirrors the project root exactly ({mb(du(fdir))}, no symlinks). "
          "This README sits outside `files/` so it is not copied.", "",
-         "## Install", "", "```bash", "cd /path/to/project", f"cp -rLn {kit}/files/. .", "```", "",
+         "## Install", "", "```bash", "cd /path/to/project", 'cp -rLn "/path/to/kit/files/." .', "```", "",
          "- `-n`: existing files are not overwritten. `-L`: follow symlinks (the kit already holds real copies; this kit folder can be moved to another machine).",
          "- `.callrules.lock` is copied too, so `callrules migrate .` and `callrules status` recognize this project (agents, files you have not edited).",
          f"- One-command alternative from the project folder: `callrules -a {agent}`. Same result, plus automatic MCP/`AGENTS.md` merging and a lockfile for updates (`callrules migrate`); no build needed.", "",
@@ -1142,7 +1143,7 @@ def kit_readme(m, agent, kitdir):
     if heavy:
         L += [f"- `{', '.join(heavy)}` is copied in full ({mb(du(fdir / ('.claude/skills' if agent == 'claude' else '.agents/skills') / heavy[0]))}, many image assets) so the kit is self-contained. "
               "Only for landing/company pages; delete the folder after copying if you do not need it."]
-    L += ["- Do not edit files in `kits/` (generated by `callrules build`); change the sources in `~/AgentRules` and rebuild.",
+    L += ["- Do not edit files in `kits/` (generated by `callrules build`); change the sources in the callrules checkout and rebuild.",
           "- Core rules (`00-main`, `10-dynamic-access`) are always on; token overhead: see `callrules doctor`.", "", "## Official docs", ""]
     L += [f"- {u}" for u in info["docs"]]
     (kitdir / "README.md").write_text(encoding="utf-8", newline="\n", data="\n".join(L) + "\n")
@@ -1168,7 +1169,7 @@ def build():
          "One setup for all: each agent has one kit with the full rules, skills, and MCP. "
          "Layout: `kits/<agent>/{README.md, files/}`. `files/` = what you copy into the project root; "
          "`README.md` = result tree, copy command, MCP, notes.", "",
-         "```bash", "cd /path/to/project", "cp -rLn ~/AgentRules/kits/<agent>/files/. .", "```", "",
+         "```bash", "cd /path/to/project", 'cp -rLn "/path/to/callrules/kits/<agent>/files/." .', "```", "",
          "Kits are self-contained: real copies only (no symlinks), so `kits/` can be zipped or moved to another machine.", "",
          "| Agent | Rules | Skills | Project MCP | size |",
          "|---|---|---|---|---|"]
@@ -1180,7 +1181,7 @@ def build():
     sel = resolve(m)
     L += ["", "Setup: rules " + ", ".join(sel["rules"]) + "; skills " + ", ".join(sel["skills"]) + "; MCP " + ", ".join(sel["mcp"]) + ".", "",
           "Why is the heavy skill (`design-taste-frontend`, ~40 MB) copied in full? So the kit is truly self-contained and does not "
-          "depend on symlinks to `~/AgentRules`. It only costs disk (kits/ is gitignored and can be rebuilt); tokens are unaffected because agents only "
+          "depend on symlinks to the callrules checkout. It only costs disk (kits/ is gitignored and can be rebuilt); tokens are unaffected because agents only "
           "read name + description until a skill is used.", "",
           "One command from the project folder (same result, plus MCP/`AGENTS.md` merging and a lockfile for `callrules migrate`, no build): `callrules -a <agent>`. Full docs: `../README.md`; per-agent conventions: `../docs/agents.md`.", ""]
     (kits / "README.md").write_text(encoding="utf-8", newline="\n", data="\n".join(L))

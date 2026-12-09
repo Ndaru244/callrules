@@ -15,19 +15,19 @@ callrules supports **Cursor, Claude Code, Codex, Gemini CLI, Antigravity, and Gi
 On Linux or macOS, clone callrules and preview a setup for Codex and Claude Code from your project directory. For Windows and a permanent `callrules` command, see [Install](#install).
 
 ```bash
-git clone https://github.com/Ndaru244/callrules ~/AgentRules
+git clone https://github.com/Ndaru244/callrules ~/callrules
 cd /path/to/your-project
-python3 ~/AgentRules/bin/callrules -a codex,claude --dry-run
-python3 ~/AgentRules/bin/callrules -a codex,claude
+python3 ~/callrules/bin/callrules -a codex,claude --dry-run
+python3 ~/callrules/bin/callrules -a codex,claude
 ```
 
 ### Update a project without losing local edits
 
-After updating your AgentRules checkout, preview the migration from your project directory, then apply it:
+After updating your callrules checkout, preview the migration from your project directory, then apply it:
 
 ```bash
-python3 ~/AgentRules/bin/callrules migrate .
-python3 ~/AgentRules/bin/callrules migrate . --apply
+python3 ~/callrules/bin/callrules migrate .
+python3 ~/callrules/bin/callrules migrate . --apply
 ```
 
 The installer tracks managed files in `.callrules.lock`, so migrations can skip files you edited. If your project already has its own `AGENTS.md`, see [how callrules handles existing files](#how-it-stays-safe).
@@ -58,15 +58,15 @@ Nothing optional is required: `callrules doctor` lists what is missing, and agen
 
 ## Install
 
-`callrules` looks for the repo in `~/AgentRules`. Somewhere else? Set `AGENTRULES_HOME`.
+`callrules` finds its source checkout from the script location, including when launched through a symlink. The examples use `~/callrules`. Set `AGENTRULES_HOME` to use a different source checkout.
 
 <details>
 <summary><b>Linux</b></summary>
 
 ```bash
 python3 --version                                     # 3.11 or newer
-git clone https://github.com/Ndaru244/callrules ~/AgentRules
-mkdir -p ~/.local/bin && ln -s ~/AgentRules/bin/callrules ~/.local/bin/callrules
+git clone https://github.com/Ndaru244/callrules ~/callrules
+mkdir -p ~/.local/bin && ln -s ~/callrules/bin/callrules ~/.local/bin/callrules
 callrules doctor
 ```
 
@@ -81,7 +81,7 @@ sudo pacman -S git nodejs npm ripgrep fd jq shellcheck             # Arch
 npm install -g @ast-grep/cli @playwright/cli@latest
 ```
 
-Older Python (e.g. Ubuntu 22.04 ships 3.10)? Install a newer one (`python3.12`, pyenv, or uv) and run `python3.12 ~/AgentRules/bin/callrules`.
+Older Python (e.g. Ubuntu 22.04 ships 3.10)? Install a newer one (`python3.12`, pyenv, or uv) and run `python3.12 ~/callrules/bin/callrules`.
 
 </details>
 
@@ -90,8 +90,8 @@ Older Python (e.g. Ubuntu 22.04 ships 3.10)? Install a newer one (`python3.12`, 
 
 ```bash
 brew install python git node ripgrep fd jq shellcheck ast-grep
-git clone https://github.com/Ndaru244/callrules ~/AgentRules
-mkdir -p ~/.local/bin && ln -s ~/AgentRules/bin/callrules ~/.local/bin/callrules
+git clone https://github.com/Ndaru244/callrules ~/callrules
+mkdir -p ~/.local/bin && ln -s ~/callrules/bin/callrules ~/.local/bin/callrules
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 callrules doctor
 npm install -g @playwright/cli@latest     # optional
@@ -109,8 +109,8 @@ In PowerShell:
 ```powershell
 winget install Python.Python.3.13 Git.Git OpenJS.NodeJS.LTS BurntSushi.ripgrep.MSVC sharkdp.fd jqlang.jq koalaman.shellcheck
 # open a new terminal, then:
-git clone https://github.com/Ndaru244/callrules $HOME\AgentRules
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$HOME\AgentRules\bin", "User")
+git clone https://github.com/Ndaru244/callrules $HOME\callrules
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$HOME\callrules\bin", "User")
 # open a new terminal again, then:
 callrules doctor
 npm install -g @ast-grep/cli @playwright/cli@latest     # optional
@@ -155,8 +155,8 @@ callrules --version              # installed callrules version
 
 ```bash
 callrules build                                        # once, after the sources change
-cp -rLn ~/AgentRules/kits/claude/files/. .             # Linux/macOS
-robocopy "$HOME\AgentRules\kits\claude\files" . /E /XC /XN /XO     # Windows
+cp -rLn ~/callrules/kits/claude/files/. .             # Linux/macOS
+robocopy "$HOME\callrules\kits\claude\files" . /E /XC /XN /XO     # Windows
 ```
 
 | | Copy a kit | `callrules -a <agent>` |
@@ -403,7 +403,7 @@ callrules vendor update [pack]       # update, then doctor + build
 <summary>Repository layout</summary>
 
 ```
-AgentRules/
+callrules/
 ├── manifest.toml          setup, [user] defaults, overlaps, vendor pins
 ├── local.example.toml     template for your local.toml (gitignored)
 ├── local/                 your own rules/ and skills/ (gitignored)

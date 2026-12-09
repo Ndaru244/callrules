@@ -4,6 +4,8 @@
 
 - Updated the README with a multi-agent quick start, migration preview, and
   guidance for projects that already have an `AGENTS.md`.
+- Use the repository's default `callrules` directory in examples. The CLI
+  detects its checkout even when launched through a symlink.
 
 ## 0.1.0 — 2026-12-09
 
