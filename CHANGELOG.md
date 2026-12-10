@@ -24,6 +24,7 @@ Switching agents removes unedited managed files and keeps your edits.
 - Always-on rules can read the files a question needs, show the changed section
   of a code edit, and put validation or risk on the evidence line.
 - The generator lives in `bin/callruleslib/`. Tests are split by area under `tests/`.
+- CI runs once for a pull request (five jobs). A second copy no longer starts on every push to the PR branch.
 - README examples use this repository's `callrules` directory. The CLI still
   finds that checkout when the command is a symlink.
 
