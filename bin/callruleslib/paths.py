@@ -1,7 +1,7 @@
 import hashlib, os, sys
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 CHECKOUT = Path(__file__).resolve().parents[2]
 DEFAULT_ROOT = CHECKOUT if (CHECKOUT / "manifest.toml").is_file() else Path.home() / "AgentRules"
 ROOT = Path(os.environ.get("AGENTRULES_HOME", str(DEFAULT_ROOT))).resolve()
