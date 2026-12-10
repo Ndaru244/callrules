@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Lint
-        run: pip install ruff && ruff check --select F,E9,B,PLE --ignore E731 bin/callrules tests/
+        run: pip install ruff && ruff check --select F,E9,B,PLE --ignore E731 bin/callrules bin/callruleslib tests/
       - name: Doctor
         run: python bin/callrules doctor
       - name: Build kits
@@ -33,7 +33,6 @@ jobs:
 
   windows-smoke:
     runs-on: windows-latest
-    continue-on-error: true
     env:
       AGENTRULES_HOME: ${{ github.workspace }}
     defaults:
@@ -48,10 +47,15 @@ jobs:
         run: python bin/callrules doctor
       - name: Install into temp projects
         run: |
-          python bin/callrules install "$RUNNER_TEMP/p1" -a claude
-          python bin/callrules install "$RUNNER_TEMP/p2" -a cursor,claude
-          python bin/callrules install "$RUNNER_TEMP/p2" -a cursor,claude | grep "summary: ok"
+          python bin/callrules install "$RUNNER_TEMP/p1" -a claude --apply
+          python bin/callrules install "$RUNNER_TEMP/p2" -a cursor,claude --apply
+          python bin/callrules install "$RUNNER_TEMP/p2" -a cursor,claude --apply | grep "summary: ok"
           python bin/callrules migrate "$RUNNER_TEMP/p2" --apply
+          python bin/callrules uninstall "$RUNNER_TEMP/p1" --apply
+      - name: Uninstall and vendor remove
+        run: |
+          python -m unittest discover -s tests -v -k uninstall
+          python -m unittest discover -s tests -v -k vendor_remove
       - name: Build kits
         run: python bin/callrules build
       - name: Windows shim

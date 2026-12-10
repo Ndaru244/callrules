@@ -2,10 +2,29 @@
 
 ## Unreleased
 
-- Updated the README with a multi-agent quick start, migration preview, and
-  guidance for projects that already have an `AGENTS.md`.
-- Use the repository's default `callrules` directory in examples. The CLI
-  detects its checkout even when launched through a symlink.
+## 0.2.0 — 2026-12-10
+
+The first install into a project now previews until `--apply`. A project that
+already has `.callrules.lock` still updates when you run `callrules` again.
+Switching agents removes unedited managed files and keeps your edits.
+
+- Added `uninstall` (dry-run until `--apply`): removes unedited managed files
+  and tracked MCP servers, keeps edits, and deletes the lock.
+- `vendor update` replaces a skill folder only after the new copy is complete.
+  `vendor remove` and `new remove` drop a pack, rule, or skill and its manifest
+  or `local.toml` entry.
+- `migrate` dry-run prints a short unified diff for text updates.
+- `build` ignores `local.toml` so kits stay generic. `build --local` keeps
+  personal overrides on your machine.
+- A bare agent name is never treated as the project folder, even when a folder
+  with that name exists.
+- Rule `40-versioning` applies only in this checkout and is not installed into
+  other projects. UI rules no longer load on plain `.ts` or `.js` files.
+- Always-on rules can read the files a question needs, show the changed section
+  of a code edit, and put validation or risk on the evidence line.
+- The generator lives in `bin/callruleslib/`. Tests are split by area under `tests/`.
+- README examples use this repository's `callrules` directory. The CLI still
+  finds that checkout when the command is a symlink.
 
 ## 0.1.0 — 2026-12-09
 

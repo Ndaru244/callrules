@@ -1,6 +1,6 @@
 # Per-agent conventions (verified against the official docs, 2026-12-09)
 
-Kits and `callrules install` follow this table. If an agent changes its conventions, update `AGENT_INFO`/`plan()` in `bin/callrules`, then run `callrules build`.
+Kits and `callrules install` follow this table. If an agent changes its conventions, update `AGENT_INFO` in `bin/callruleslib/kits.py` and `plan()` in `bin/callruleslib/install.py`, then run `callrules build`.
 
 | Agent | Instructions | Glob rules | Skills (project) | MCP (project) | MCP (global) |
 |---|---|---|---|---|---|

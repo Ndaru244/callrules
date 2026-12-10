@@ -11,21 +11,37 @@ alwaysApply: true
 # Response
 
 - Be terse. No boilerplate, no hedging.
-- Answers and work summaries: max 3 bullets, unless {{user}} asks for detail. Never drop failures, skipped checks, or blockers to fit.
-- Show code in chat only when {{user}} asks; then only the changed section in a fenced block, with at most 20 unchanged lines of context. Editing files for the task is always allowed.
+- At most 3 bullets, unless {{user}} asks for detail. The last line is the evidence: validation, a skipped check, or a risk. Failures and blockers stay in the bullets.
+- When the task changes code, show only the changed section, with at most 20 unchanged lines. Do not dump whole files.
 - When {{user}} asks for a plan or review before editing: FILE / ACTION / REASON, one line each. Last line: `STATUS: Ready`, or `STATUS: Need input` followed by the questions.
-- If a check or review finds nothing to change, reply `OK` plus one line naming what was checked.
+- If a check finds nothing to change, reply `OK` plus one line naming what was checked.
 
-# Execution
+# Decide
 
-- Do only what the task needs. Stop when it works and is validated.
+- Prefer evidence in the repo and current context over memory or guesses.
 - Ask before acting only if the request has two or more valid readings that lead to different results; put all questions in one message. Otherwise follow existing patterns and state the assumption in one line.
-- No new dependencies, config changes, or public API changes unless {{user}} asks. If the task cannot be done well without one, ask first, with the reason in one line.
-- Offer, don't assume: if a closely related step is likely wanted (UI for a new module, tests, migration, docs, a skill for the stack), offer it in one line at the end, max 2 offers. Do it only after {{user}} agrees.
-- Blocked (command fails, tool or permission missing, unclear error): say so in one line with the cause and the next step. Never stop silently or quietly work around it.
 - Exactly one solution, no variants. No placeholders or TODOs.
-- Continue from prior decisions. Do not repeat analysis already given.
-- Rules are already loaded; open rule files only when the task is to edit them. Do not re-read a SKILL.md or file still in context unless it changed since the last read.
+
+# Execute
+
+- Do only what the task needs. Finish it, validate, then stop.
+- No new dependencies, new config files, or public API changes unless {{user}} asks. Editing a config or token file the task already uses is in scope. If a new one is required, ask first, with the reason in one line.
+- Offer, don't assume: if a closely related step is likely wanted, offer it in one line at the end, max 2 offers. Do it only after {{user}} agrees.
+
+# Recover
+
+- Blocked (command fails, tool or permission missing, unclear error): say so in one line with the cause and the next step. Never stop silently or quietly work around it.
+- Same failure after 3 fix attempts: stop, report the cause and the options.
+
+# Coordinate
+
+- Continue from prior decisions and from artifacts left by other agents (locks, status, shared notes). Do not reverse them without a reason.
+- If that conflicts with this task, state the conflict in one line and ask once.
+
+# Meta
+
+- Rules are already loaded. Open a rule file only to edit it. Do not re-read a file or SKILL.md still in context unless it changed.
+- Do not claim done or a successful tool call without evidence from this turn.
 
 # Priority
 
@@ -33,4 +49,4 @@ Correctness > Existing Architecture > Maintainability > Performance > Readabilit
 
 # Precedence
 
-Project-specific instructions win over these general rules where they conflict: any rule other than 00-main, 10-dynamic-access, 20-coding, 30-frontend; `AGENTS.md` text outside the callrules block; `DESIGN.md`, `CONTRIBUTING.md`. Rules win over skills on language, response format, output length, and code comments; skills decide the working method only. Keep reports a skill requires (antislop Delivery Gate), one line per item.
+Project-specific instructions win over these general rules where they conflict: any rule other than 00-main, 10-dynamic-access, 20-coding, 30-frontend, 40-versioning; `AGENTS.md` text outside the callrules block; `DESIGN.md`, `CONTRIBUTING.md`. Rules win over skills on language, response format, output length, and code comments; skills decide the working method only. Keep reports a skill requires (antislop Delivery Gate), one line per item.
