@@ -10,6 +10,7 @@ Switching agents removes unedited managed files and keeps your edits.
 
 - Added `uninstall` (dry-run until `--apply`): removes unedited managed files
   and tracked MCP servers, keeps edits, and deletes the lock.
+- `vendor add` writes paths into `manifest.toml` as escaped TOML, so a Windows path does not break the file.
 - `vendor update` replaces a skill folder only after the new copy is complete.
   `vendor remove` and `new remove` drop a pack, rule, or skill and its manifest
   or `local.toml` entry.

@@ -76,6 +76,11 @@ def list_remove(text, section, key, value):
     return _rewrite_list(text, section, key, [x for x in items if x != value])
 
 
+def toml_basic(value):
+    """Quoted TOML string. json.dumps escapes backslashes so a Windows path is valid TOML."""
+    return json.dumps(value, ensure_ascii=False)
+
+
 def insert_block(text, block, before):
     """Insert a TOML block before a marker comment line (if present), otherwise at the end."""
     i = text.find(before)
@@ -416,11 +421,11 @@ def vendor_cmd(argv):
                     print(f"  ! description {w} {len(desc.split())} words: consider `description = \"...\"` in [skills.{w}]")
             def apply_add(t):
                 if not old:
-                    t = insert_block(t, f'[vendor.{pack}]\nrepo = "{repo}"\ncommit = "{commit}"\nlicense = "{lic or "unknown"}"\n',
+                    t = insert_block(t, f'[vendor.{pack}]\nrepo = {toml_basic(repo)}\ncommit = {toml_basic(commit)}\nlicense = {toml_basic(lic or "unknown")}\n',
                                      "# Not vendored")
                 for w in want:
                     when = fm_description((dest / w / "SKILL.md").read_text(encoding="utf-8", errors="replace")).split(". ")[0][:80].replace('"', "'")
-                    t = insert_block(t, f'[skills.{w}]\npath = "skills/vendor/{pack}/{w}"\nvendor = "{pack}"\nwhen = "{when}"\n',
+                    t = insert_block(t, f'[skills.{w}]\npath = {toml_basic(f"skills/vendor/{pack}/{w}")}\nvendor = {toml_basic(pack)}\nwhen = {toml_basic(when)}\n',
                                      "# ---------- MCP")
                     t = list_add(t, "optional" if a.optional else "setup", "skills", w)
                 return t

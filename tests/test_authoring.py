@@ -102,6 +102,13 @@ class Authoring(Scratch):
         subprocess.run([*g, "commit", "-qm", "v1"], check=True)
         return up, g
 
+    def test_vendor_manifest_accepts_windows_path(self):
+        import tomllib
+        from callruleslib.author import toml_basic
+        repo = "C:\\Users\\RUNNER\\AppData\\Local\\Temp\\upstream"
+        text = f'[vendor.demo]\nrepo = {toml_basic(repo)}\ncommit = "abc"\n'
+        self.assertEqual(tomllib.loads(text)["vendor"]["demo"]["repo"], repo)
+
     def test_vendor_add_and_update(self):
         up, g = self.make_upstream()
         r = self.cr("vendor", "add", str(up), cwd=self.home, ok=False)
