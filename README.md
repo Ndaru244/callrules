@@ -473,3 +473,5 @@ Which number to ship, and when `VERSION` changes: rule `40-versioning`. Entries 
 ## License
 
 [MIT](LICENSE) for callrules, the rules, templates, tests, and docs. Skills keep their upstream licenses; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](.github/CODE_OF_CONDUCT.md). Report vulnerabilities through [SECURITY.md](.github/SECURITY.md).
