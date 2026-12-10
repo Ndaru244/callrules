@@ -136,7 +136,7 @@ callrules list                   # what the setup contains
 callrules --version              # installed callrules version
 ```
 
-Flow: `install` → `status` / `migrate` while you use it → `uninstall` when the project no longer needs callrules.
+Flow: `callrules -a <agent> --apply` → `status` / `migrate` while you use it → `uninstall` when the project no longer needs callrules. The first install only prints a preview until `--apply`.
 
 <details>
 <summary>All options</summary>
@@ -180,7 +180,8 @@ robocopy "$HOME\callrules\kits\claude\files" . /E /XC /XN /XO     # Windows
 | Kind | Content | Loaded |
 |---|---|---|
 | Always-on rules | `00-main` (decide, execute, recover, coordinate, meta, output), `10-dynamic-access` (adaptive skills/MCP/CLI routing, limits) | every conversation |
-| Glob rules | `20-coding` (scope, smallest change, one test, validation), `30-frontend` (UI work), `40-versioning` (this checkout only) | when matching files are touched |
+| Glob rules | `20-coding` (scope, smallest change, one test, validation), `30-frontend` (markup and styles, not plain `.ts`/`.js`) | when matching files are touched |
+| Checkout only | `40-versioning` (when to bump `VERSION`, changelog, and tag) | not installed into other projects |
 | Skills | `find-skills`, `systematic-debugging`, `git-commit`, `antislop` (+ `-ui`, `-layoutmobile`, `-human`, `-copywriting`, `-pixel`), `design-taste-frontend`, `playwright-cli` | when the task matches the skill description |
 | MCP | `codebase-memory-mcp`, `playwright` | per project |
 | Index ignore | `.cbmignore`, `.graphifyignore` | by code indexers |
@@ -194,7 +195,7 @@ Measured with `callrules doctor` (chars/4, Cursor):
 
 | Session | Tokens |
 |---|---|
-| Question, planning | 1.9K |
+| Question, planning | 1.94K |
 | Coding | 2.4K |
 | Small UI edit | 2.8K |
 | Debugging | 3.3K |
@@ -203,7 +204,7 @@ Measured with `callrules doctor` (chars/4, Cursor):
 | Landing page | 10.2K |
 | New screen (`antislop` + `antislop-ui`) | 24.4K |
 
-The first row is Cursor always-on (`callrules doctor`, chars/4). A setup that includes Codex, Gemini, or generic also inlines the glob rules into `AGENTS.md`, so that block is larger than this row. Later rows add the skills read for that task. Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may exceed that when read once per task; the rules forbid re-reading files and skills already in context.
+The first row is the Cursor always-on total from `callrules doctor` (chars/4, currently 1941). A setup that includes Codex, Gemini, or generic also inlines `20-coding` and `30-frontend` into `AGENTS.md`, so that block is larger than this row. Later rows add the skills read for that task and are estimates. Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may exceed that when read once per task; the rules forbid re-reading files and skills already in context.
 
 </details>
 
@@ -234,7 +235,7 @@ The first row is Cursor always-on (`callrules doctor`, chars/4). A setup that in
 | copilot | `AGENTS.md` + `.github/instructions/*.instructions.md` | `.agents/skills/` | `.vscode/mcp.json` (VS Code). Copilot CLI reads `~/.copilot` and is pasted by hand |
 | generic | `AGENTS.md` | `.agents/skills/` | - |
 
-With several agents, always-on rules live only in the `AGENTS.md` block, so nothing is read twice. Agents without glob rules (codex, gemini, generic) also get the glob-rule bodies in that block, so the always-read text is larger than the Cursor always-on number below. `40-versioning` is checkout-only and is not copied into other projects. Windsurf and opencode have no kit of their own: use `-a generic --apply` and check that the agent reads `.agents/skills`. Conventions and sources: [`docs/agents.md`](docs/agents.md).
+With several agents, always-on rules live only in the `AGENTS.md` block, so nothing is read twice. Agents without glob rules (codex, gemini, generic) also get the glob-rule bodies in that block, so the always-read text is larger than the Cursor always-on number above. `40-versioning` is checkout-only and is not copied into other projects. Windsurf and opencode have no kit of their own: use `-a generic --apply` and check that the agent reads `.agents/skills`. Conventions and sources: [`docs/agents.md`](docs/agents.md).
 
 </details>
 
@@ -327,7 +328,7 @@ callrules build      # or, in a project: callrules migrate . --apply
 <details>
 <summary>Rule numbers and skill names</summary>
 
-Numbers order the files and show ownership; agents do not interpret them. Precedence comes from `00-main`: anything outside the default set (`00-main`, `10-dynamic-access`, `20-coding`, `30-frontend`, and the callrules block in `AGENTS.md`) wins on conflict.
+Numbers order the files and show ownership; agents do not interpret them. Precedence comes from `00-main`: anything outside the default set (`00-main`, `10-dynamic-access`, `20-coding`, `30-frontend`, `40-versioning`, and the callrules block in `AGENTS.md`) wins on conflict. `40-versioning` is part of that set but is not installed into other projects.
 
 | Number | Purpose | Loaded |
 |---|---|---|
@@ -466,8 +467,8 @@ Which number to ship, and when `VERSION` changes: rule `40-versioning`. Entries 
    matching version and date to the changelog.
 2. Run the development checks above and confirm `callrules --version` reports
    the new version.
-3. Commit the changes and tag that commit. For example, for version `0.1.1`:
-   `git tag -a v0.1.1 -m "callrules 0.1.1"`.
+3. Commit the changes and tag that commit. For example, for version `0.2.1`:
+   `git tag -a v0.2.1 -m "callrules 0.2.1"`.
 
 ## License
 
