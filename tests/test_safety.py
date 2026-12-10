@@ -1,0 +1,200 @@
+import hashlib, json, os
+from pathlib import Path
+
+from support import FAST, ROOT, Base, sha
+
+class Safety(Base):
+    def test_shared_skills_become_copies_for_claude_only(self):
+        self.cr("-a", "cursor,claude", *FAST)
+        skill = self.t / ".claude/skills/systematic-debugging"
+        contents = {p.relative_to(skill): p.read_bytes() for p in skill.rglob("*") if p.is_file()}
+        lock_before = (self.t / ".callrules.lock").read_bytes()
+        self.cr("migrate", "-a", "claude")
+        self.assertTrue(skill.is_symlink())
+        self.assertEqual((self.t / ".callrules.lock").read_bytes(), lock_before)
+        self.assertEqual((skill / "SKILL.md").read_bytes(), contents[Path("SKILL.md")])
+        self.cr("migrate", "--apply", "-a", "claude")
+        self.assertTrue(skill.is_dir())
+        self.assertFalse(skill.is_symlink())
+        for rel, data in contents.items():
+            self.assertEqual((skill / rel).read_bytes(), data)
+        self.assertFalse((self.t / ".agents/skills").exists())
+        self.assertRegex(self.cr("-a", "claude").stdout, r"summary: ok \d+\n")
+
+    def test_claude_transition_keeps_user_retargeted_skill_link(self):
+        self.cr("-a", "cursor,claude", *FAST)
+        own = self.t / "own-skill"
+        own.mkdir()
+        (own / "SKILL.md").write_text("user skill\n", encoding="utf-8")
+        skill = self.t / ".claude/skills/systematic-debugging"
+        skill.unlink()
+        skill.symlink_to(own, target_is_directory=True)
+        self.cr("migrate", "--apply", "-a", "claude")
+        self.assertTrue(skill.is_symlink())
+        self.assertEqual(skill.resolve(), own.resolve())
+        self.assertEqual((own / "SKILL.md").read_text(encoding="utf-8"), "user skill\n")
+        self.assertEqual(sorted(p.name for p in own.iterdir()), ["SKILL.md"])
+
+    def test_cleanup_keeps_user_directory_symlink(self):
+        self.cr("-a", "cursor", *FAST)
+        own = self.t / "personal"
+        own.mkdir()
+        (own / "keep.txt").write_text("keep\n", encoding="utf-8")
+        link = self.t / ".cursor/personal"
+        link.symlink_to(own, target_is_directory=True)
+        self.cr("migrate", "-a", "claude")
+        self.assertTrue(link.is_symlink())
+        self.cr("migrate", "--apply", "-a", "claude")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual((link / "keep.txt").read_text(encoding="utf-8"), "keep\n")
+        self.assertFalse((self.t / ".cursor/rules").exists())
+
+    def test_cleanup_keeps_user_empty_directory(self):
+        self.cr("-a", "cursor", *FAST)
+        own = self.t / ".cursor/personal"
+        own.mkdir()
+        self.cr("migrate", "--apply", "-a", "claude")
+        self.assertTrue(own.is_dir())
+        self.assertFalse((self.t / ".cursor/rules").exists())
+
+    def test_edited_file_never_overwritten(self):
+        self.cr("-a", "cursor", *FAST)
+        f = self.t / ".cursor/rules/00-main.mdc"
+        f.write_text(encoding="utf-8", newline="\n", data=f.read_text(encoding="utf-8") + "\n# mine\n")
+        self.cr("migrate", "--apply")
+        self.assertTrue(f.read_text(encoding="utf-8").endswith("# mine\n"))
+        self.assertIn("edited", self.cr("status").stdout)
+
+    def test_migrate_updates_unedited_outdated_file(self):
+        self.cr("-a", "cursor", *FAST)
+        f = self.t / ".cursor/rules/20-coding.mdc"
+        want = f.read_text(encoding="utf-8")
+        f.write_text(encoding="utf-8", newline="\n", data="old version\n")
+        lk = self.lock()
+        lk["files"][".cursor/rules/20-coding.mdc"]["sha"] = sha(f)
+        (self.t / ".callrules.lock").write_text(encoding="utf-8", newline="\n", data=json.dumps(lk))
+        self.assertIn("update available", self.cr("-a", "cursor").stdout)
+        self.assertEqual(f.read_text(encoding="utf-8"), "old version\n")
+        self.cr("migrate", "--apply")
+        self.assertEqual(f.read_text(encoding="utf-8"), want)
+
+    def test_migrate_dry_run_shows_text_diff(self):
+        self.cr("-a", "cursor", *FAST)
+        f = self.t / ".cursor/rules/20-coding.mdc"
+        want = f.read_text(encoding="utf-8")
+        f.write_text(encoding="utf-8", newline="\n", data="old version\n")
+        lk = self.lock()
+        lk["files"][".cursor/rules/20-coding.mdc"]["sha"] = sha(f)
+        (self.t / ".callrules.lock").write_text(encoding="utf-8", newline="\n", data=json.dumps(lk))
+        out = self.cr("migrate").stdout
+        self.assertIn("--- a/.cursor/rules/20-coding.mdc", out)
+        self.assertIn("-old version", out)
+        self.assertIn("+---", out)
+        self.assertEqual(f.read_text(encoding="utf-8"), "old version\n")
+        self.cr("migrate", "--apply")
+        self.assertEqual(f.read_text(encoding="utf-8"), want)
+
+    def test_switch_agents_removes_only_unedited(self):
+        self.cr("-a", "cursor", *FAST)
+        (self.t / ".cursor/rules/10-dynamic-access.mdc").write_text(encoding="utf-8", newline="\n", data="edited\n")
+        out = self.cr("-a", "cursor,claude").stdout
+        self.assertFalse((self.t / ".cursor/rules/00-main.mdc").exists())
+        self.assertTrue((self.t / ".cursor/rules/10-dynamic-access.mdc").exists())
+        self.assertIn("edited (kept)", out)
+
+    def test_existing_mcp_entries_kept(self):
+        (self.t / ".cursor").mkdir()
+        (self.t / ".cursor/mcp.json").write_text(encoding="utf-8", newline="\n", data=json.dumps({"mcpServers": {"mine": {"command": "x"}}}))
+        self.cr("-a", "cursor", *FAST)
+        servers = json.loads((self.t / ".cursor/mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+        self.assertIn("mine", servers)
+        self.assertIn("codebase-memory-mcp", servers)
+
+    def test_invalid_json_untouched(self):
+        (self.t / ".cursor").mkdir()
+        (self.t / ".cursor/mcp.json").write_text(encoding="utf-8", newline="\n", data="{ // comment\n}")
+        out = self.cr("-a", "cursor", *FAST).stdout
+        self.assertIn("invalid JSON", out)
+        self.assertEqual((self.t / ".cursor/mcp.json").read_text(encoding="utf-8"), "{ // comment\n}")
+
+    def test_user_agents_md_untouched(self):
+        (self.t / "AGENTS.md").write_text(encoding="utf-8", newline="\n", data="# my project\n")
+        self.cr("-a", "cursor,claude", *FAST)
+        self.assertEqual((self.t / "AGENTS.md").read_text(encoding="utf-8"), "# my project\n")
+        self.assertTrue((self.t / ".cursor/rules/00-main.mdc").is_file())
+
+    def test_existing_user_file_skipped(self):
+        (self.t / ".cbmignore").write_text(encoding="utf-8", newline="\n", data="mine\n")
+        self.cr("-a", "cursor", *FAST)
+        self.assertEqual((self.t / ".cbmignore").read_text(encoding="utf-8"), "mine\n")
+
+    def test_old_repo_symlink_replaced_by_copy(self):
+        (self.t / ".agents/skills").mkdir(parents=True)
+        src = ROOT / "skills/vendor/taste-skill/design-taste-frontend"
+        os.symlink(src, self.t / ".agents/skills/design-taste-frontend")
+        self.cr("-a", "cursor")
+        d = self.t / ".agents/skills/design-taste-frontend"
+        self.assertTrue(d.is_dir() and not d.is_symlink())
+
+    def test_old_block_marker_migrated(self):
+        self.cr("-a", "codex", *FAST)
+        f = self.t / "AGENTS.md"
+        old = f.read_text(encoding="utf-8").replace("generated from AgentRules; edit there", "generated dari ~/AgentRules; edit di sana")
+        f.write_text(encoding="utf-8", newline="\n", data=old)
+        lk = self.lock()
+        lk["files"]["AGENTS.md"]["block_sha"] = hashlib.sha256(old.encode()).hexdigest()
+        (self.t / ".callrules.lock").write_text(encoding="utf-8", newline="\n", data=json.dumps(lk))
+        self.cr("migrate", "--apply")
+        self.assertIn("generated from AgentRules", f.read_text(encoding="utf-8"))
+        self.assertNotIn("edit di sana", f.read_text(encoding="utf-8"))
+
+    def test_migrate_without_lock_needs_agent(self):
+        r = self.cr("migrate", ok=False)
+        self.assertIn("-a claude", r.stderr)
+
+    def test_refuses_repo_and_home(self):
+        self.assertNotEqual(self.cr(str(ROOT / "rules"), "-n", ok=False).returncode, 0)
+        self.assertNotEqual(self.cr(str(Path.home()), "-n", ok=False).returncode, 0)
+
+    def test_status_reports_edited_block_and_retargeted_link(self):
+        self.cr("-a", "cursor,claude", *FAST)
+        agents = self.t / "AGENTS.md"
+        agents.write_text(encoding="utf-8", newline="\n", data=agents.read_text(encoding="utf-8").replace("- Be terse.", "- Be terse. EDITED", 1))
+        link = self.t / ".claude/skills/find-skills"
+        link.unlink()
+        link.symlink_to(self.t, target_is_directory=True)
+        out = self.cr("status").stdout
+        self.assertRegex(out, r"edited\s+AGENTS.md")
+        self.assertRegex(out, r"edited\s+\.claude/skills/find-skills")
+
+    def test_import_file_tracked_and_removed_with_its_agent(self):
+        self.cr("-a", "claude", *FAST)
+        self.assertEqual(self.lock()["files"]["CLAUDE.md"]["sha"], sha(self.t / "CLAUDE.md"))
+        edited = self.t / "GEMINI.md"
+        self.cr("-a", "claude,gemini", *FAST)
+        edited.write_text(encoding="utf-8", newline="\n", data="@./AGENTS.md\n# mine\n")
+        self.cr("-a", "cursor", *FAST)
+        self.assertFalse((self.t / "CLAUDE.md").exists())
+        self.assertEqual(edited.read_text(encoding="utf-8"), "@./AGENTS.md\n# mine\n")
+
+    def test_uninstall_dry_run_then_apply_keeps_edits(self):
+        self.cr("-a", "cursor", *FAST)
+        edited = self.t / ".cursor/rules/00-main.mdc"
+        edited.write_text(encoding="utf-8", newline="\n", data=edited.read_text(encoding="utf-8") + "\n# mine\n")
+        own = self.t / ".cursor/mcp.json"
+        data = json.loads(own.read_text(encoding="utf-8"))
+        data["mcpServers"]["mine"] = {"command": "x"}
+        own.write_text(encoding="utf-8", newline="\n", data=json.dumps(data, indent=2) + "\n")
+        out = self.cr("uninstall").stdout
+        self.assertIn("(dry-run)", out)
+        self.assertTrue((self.t / ".callrules.lock").is_file())
+        self.assertTrue((self.t / ".agents/skills/antislop/SKILL.md").is_file())
+        out = self.cr("uninstall", "--apply").stdout
+        self.assertIn("edited (kept)", out)
+        self.assertTrue(edited.read_text(encoding="utf-8").endswith("# mine\n"))
+        self.assertFalse((self.t / ".callrules.lock").exists())
+        self.assertFalse((self.t / ".agents/skills").exists())
+        self.assertFalse((self.t / ".cursor/rules/20-coding.mdc").exists())
+        servers = json.loads(own.read_text(encoding="utf-8"))["mcpServers"]
+        self.assertEqual(servers, {"mine": {"command": "x"}})
+        self.assertNotEqual(self.cr("uninstall", "--apply", ok=False).returncode, 0)

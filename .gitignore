@@ -5,6 +5,10 @@ local/
 *.callrules-tmp
 __pycache__/
 
-# local
+# local install (callrules -a cursor -w ponytail); rendered from local.toml
 .cursor/
 .claude/
+.agents/
+.callrules.lock
+.cbmignore
+.graphifyignore

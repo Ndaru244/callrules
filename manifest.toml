@@ -17,7 +17,7 @@ language = "the language the user writes in"       # {{language}}, e.g. "Indones
 private_paths = []                                 # never read or indexed, e.g. ["finance/", ".vault/"]
 
 [setup]
-rules = ["00-main", "10-dynamic-access", "20-coding", "30-frontend"]
+rules = ["00-main", "10-dynamic-access", "20-coding", "30-frontend", "40-versioning"]
 skills = ["find-skills", "systematic-debugging", "git-commit",
           "antislop", "antislop-ui", "antislop-layoutmobile", "antislop-human", "antislop-copywriting", "antislop-pixel",
           "design-taste-frontend", "playwright-cli"]
@@ -46,11 +46,11 @@ note = "the core of ponytail is in rule 20-coding (code-file glob); -w ponytail 
 [[overlap]]
 skills = ["codebase-memory-mcp"]
 kind = "note"
-note = "graphify (global CLI, not MCP) = alternative code index; split by rule 10: MCP first, graphify when the MCP is missing or slow, or graphify-out/ exists"
+note = "graphify (global CLI, not MCP) = alternative code index; split by rule 10: code-index MCP first, then project index CLI when MCP missing/slow or a local graph export exists"
 [[overlap]]
 skills = ["playwright-cli", "playwright"]
 kind = "note"
-note = "split by rule 10: MCP for interactive exploration, CLI for routine checks/E2E/viewport"
+note = "split by rule 10: interactive browser MCP for unfamiliar pages; CLI browser skill for routine checks/E2E/viewport"
 
 # ---------- skills ----------
 [skills.find-skills]

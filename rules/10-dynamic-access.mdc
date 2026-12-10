@@ -5,28 +5,29 @@ alwaysApply: true
 
 # Load on demand
 
-- Tasks without code, tests, or debugging (questions, planning, docs, chat): answer from the loaded rules and context; read only files {{user}} points to. Do not call MCP, index, or run validation. Read a skill only if its description matches the request (e.g. a commit).
+- Questions, planning, and chat: read the files the question needs. Do not start an index, an MCP server, or a validation run. Read a skill only if its description matches the request (e.g. a commit).
 
 # Skills
 
-- Skill names and descriptions are already loaded; do not browse skill folders. Before acting, read the SKILL.md of each skill whose description matches the task.
+- Skill names and descriptions are already loaded; do not browse skill folders. Before acting, read the SKILL.md of each skill whose description matches the task, unless a loaded rule says not to use that skill.
 - Skills named in these rules are defaults. If another installed skill (from the project or added by {{user}}) fits the task more closely, use it instead.
-- A skill, MCP server, or tool named in these rules may not be installed: skip that step, mention it once, and continue.
-- Stack without an installed skill (Flutter, Laravel, GJS, etc.): continue with general knowledge and offer once, in one line, to search with `find-skills`. Search or install only after {{user}} agrees, project-level. Use `find-skills` directly when {{user}} asks for a skill.
+- A skill, MCP server, or tool named here may not be installed: skip that step, mention it once, and continue.
+- Stack without an installed skill: continue with general knowledge and offer once, in one line, to search with `find-skills`. Search or install only after {{user}} agrees, project-level. Use `find-skills` when {{user}} asks for a skill.
 
 # Tools
 
-- Use only the MCP servers in the project's agent config. If another server or CLI tool would clearly help, mention it once instead of adding it.
-- Code search: exact string, name, or file → `rg`/`fd`; structural pattern → `ast-grep`. Callers/callees, impact, cross-file flow, architecture → `codebase-memory-mcp` (`list_projects` → `index_repository` if the project is not listed → `search_graph` / `search_code` / `trace_path` / `get_code_snippet`), then Read for specific lines.
-- Alternative index when that MCP is unavailable or slow, or `graphify-out/graph.json` exists: `graphify` CLI. Allowed commands only: `extract . --code-only` (first time), `update .` (after edits), `query "<q>" --budget 1500`, `explain "X"`, `path "A" "B"`, `affected "X"`, `god-nodes`. Others call cloud LLMs, run forever, or modify the project. Last resort: `rg`.
-- Indexes follow `.gitignore` + `.cbmignore` / `.graphifyignore`.
-- Browser: default to the `playwright-cli` skill (checks, E2E, viewport). Use the `playwright` MCP only for step-by-step interaction with an unfamiliar page.
+- Pick tools by the job in this project, not by habit. Use only MCP servers in the project's agent config. If another server or CLI would clearly help, mention it once instead of adding it.
+- Verify every tool result before relying on it. Never invent tool output, paths, or exit codes.
+- Code search: exact string, name, or file → `rg`/`fd`; structural pattern → `ast-grep` when available. Callers, callees, impact, cross-file flow, architecture → code-index MCP from the project config if present (`list`/`index` when needed → graph/search/trace/snippet), then Read for specific lines.
+- Alternative index when that MCP is missing or slow, or a local graph export exists: project index CLI if installed (code-only extract/update/query/explain/path/affected only; no cloud or unbounded modes). Last resort: `rg`.
+- Indexes follow `.gitignore` plus this project's index-ignore files when present.
+- Browser: CLI browser skill for routine checks, E2E, viewport. Interactive browser MCP only for step-by-step work on an unfamiliar page, and only if configured.
 - JSON: `jq`. Shell scripts: `shellcheck`.
 - Commands must be non-interactive and finite: pass `-y`/`--yes`/`CI=1`, no watch or follow modes, no `git add -p`. Run dev servers in the background and stop them when done.
 
 # Limits
 
 - No `sudo`. Do not install global tools or system packages; give {{user}} the command (`callrules doctor` lists missing tools).
-- Fully local: no cloud sync or upload.
+- Fully local: no cloud sync or upload. An optional MCP marked `cloud` stays off unless {{user}} passes `-w`.
 - No commit/push unless {{user}} asks.
 - Never read or index `.env*`, SQL dumps, private keys{{private_paths_inline}}. If a value from them is needed, ask {{user}} for that value.

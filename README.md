@@ -17,8 +17,8 @@ On Linux or macOS, clone callrules and preview a setup for Codex and Claude Code
 ```bash
 git clone https://github.com/Ndaru244/callrules ~/callrules
 cd /path/to/your-project
-python3 ~/callrules/bin/callrules -a codex,claude --dry-run
 python3 ~/callrules/bin/callrules -a codex,claude
+python3 ~/callrules/bin/callrules -a codex,claude --apply
 ```
 
 ### Update a project without losing local edits
@@ -125,14 +125,18 @@ npm install -g @ast-grep/cli @playwright/cli@latest     # optional
 Run from the project root:
 
 ```bash
-callrules -a claude              # install; several agents: -a cursor,claude
-callrules -a claude -n           # dry run
-callrules migrate . --apply      # update what you have not edited (dry run without --apply)
+callrules -a claude              # preview (no lock yet)
+callrules -a claude --apply      # install; several agents: -a cursor,claude
+callrules -a claude -n           # preview, same as omitting --apply the first time
 callrules status                 # managed files: ok / edited / missing
-callrules doctor [--mcp]         # sources, token overhead, tools, MCP (--mcp starts each server)
+callrules migrate . --apply      # update what you have not edited (dry run without --apply)
+callrules uninstall . --apply    # remove unedited managed files; edited paths stay (dry run without --apply)
+callrules doctor [--mcp]         # checkout sources and tokens; with a project lock, also that project. --mcp starts each server
 callrules list                   # what the setup contains
 callrules --version              # installed callrules version
 ```
+
+Flow: `install` → `status` / `migrate` while you use it → `uninstall` when the project no longer needs callrules.
 
 <details>
 <summary>All options</summary>
@@ -143,7 +147,8 @@ callrules --version              # installed callrules version
 | `-w, --with` | add optional skills/MCP: `test-quality`, `accessibility`, `ponytail`, `context7`, or your own |
 | `-x, --without` | drop skills/MCP, e.g. `-x design-taste-frontend,playwright` |
 | `--no-mcp` | no MCP config |
-| `-n, --dry-run` | show what would change |
+| `--apply` | write. Required the first time; also applies `migrate` and `uninstall` |
+| `-n, --dry-run` | preview only; migrate also prints a short unified diff for text updates |
 | `-v, --verbose` | list every file |
 
 `-a`, `-w`, and `-x` are remembered in `.callrules.lock`; `-w none` / `-x none` clears them.
@@ -154,12 +159,13 @@ callrules --version              # installed callrules version
 <summary>Copy a prebuilt kit instead (nothing to install in the project)</summary>
 
 ```bash
-callrules build                                        # once, after the sources change
+callrules build                                        # once, after the sources change (ignores local.toml)
+callrules build --local                                # personal kits, includes local.toml
 cp -rLn ~/callrules/kits/claude/files/. .             # Linux/macOS
 robocopy "$HOME\callrules\kits\claude\files" . /E /XC /XN /XO     # Windows
 ```
 
-| | Copy a kit | `callrules -a <agent>` |
+| | Copy a kit | `callrules -a <agent> --apply` |
 |---|---|---|
 | Existing files | kept | kept |
 | Existing MCP config | Paste by hand using the snippet in `kits/<agent>/README.md` | Merged per server |
@@ -173,8 +179,8 @@ robocopy "$HOME\callrules\kits\claude\files" . /E /XC /XN /XO     # Windows
 
 | Kind | Content | Loaded |
 |---|---|---|
-| Always-on rules | `00-main` (behavior, output, precedence), `10-dynamic-access` (when to load skills/MCP, code search, limits) | every conversation |
-| Glob rules | `20-coding` (scope, smallest change, one test, validation), `30-frontend` (UI work) | when matching files are touched |
+| Always-on rules | `00-main` (decide, execute, recover, coordinate, meta, output), `10-dynamic-access` (adaptive skills/MCP/CLI routing, limits) | every conversation |
+| Glob rules | `20-coding` (scope, smallest change, one test, validation), `30-frontend` (UI work), `40-versioning` (this checkout only) | when matching files are touched |
 | Skills | `find-skills`, `systematic-debugging`, `git-commit`, `antislop` (+ `-ui`, `-layoutmobile`, `-human`, `-copywriting`, `-pixel`), `design-taste-frontend`, `playwright-cli` | when the task matches the skill description |
 | MCP | `codebase-memory-mcp`, `playwright` | per project |
 | Index ignore | `.cbmignore`, `.graphifyignore` | by code indexers |
@@ -188,16 +194,16 @@ Measured with `callrules doctor` (chars/4, Cursor):
 
 | Session | Tokens |
 |---|---|
-| Question, planning | 1.8K |
-| Coding | 2.3K |
-| Small UI edit | 2.7K |
-| Debugging | 3.2K |
-| Commit | 3.9K |
-| Browser check | 6.8K |
-| Landing page | 10.3K |
-| New screen (`antislop` + `antislop-ui`) | 24.5K |
+| Question, planning | 1.9K |
+| Coding | 2.4K |
+| Small UI edit | 2.8K |
+| Debugging | 3.3K |
+| Commit | 3.8K |
+| Browser check | 6.7K |
+| Landing page | 10.2K |
+| New screen (`antislop` + `antislop-ui`) | 24.4K |
 
-Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may exceed that when read once per task; the rules forbid re-reading files and skills already in context.
+The first row is Cursor always-on (`callrules doctor`, chars/4). A setup that includes Codex, Gemini, or generic also inlines the glob rules into `AGENTS.md`, so that block is larger than this row. Later rows add the skills read for that task. Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may exceed that when read once per task; the rules forbid re-reading files and skills already in context.
 
 </details>
 
@@ -209,7 +215,7 @@ Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may
 | Language, output format, when to ask, precedence | `00-main` | always |
 | When to load skills/MCP, code search, limits (sudo, commits, secrets) | `10-dynamic-access` | always |
 | How to change code, validation per stack | `20-coding` | code files touched |
-| UI: when to use antislop (not for small edits), which sub-skill, `DESIGN.md`, viewports | `30-frontend` | UI files touched |
+| UI: when to use antislop (not for small edits), which sub-skill, `DESIGN.md`, viewports | `30-frontend` | markup and style files, not plain `.ts`/`.js` |
 | Debugging method | skill `systematic-debugging` | on bugs |
 | UI, copy, a11y quality | skills `antislop*`; landing pages: `design-taste-frontend` | new screens, redesigns, UI reviews |
 
@@ -225,10 +231,10 @@ Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may
 | codex | `AGENTS.md` | `.agents/skills/` | `.codex/config.toml` (project must be trusted) |
 | gemini | `GEMINI.md` (`@./AGENTS.md`) | `.agents/skills/` | `.gemini/settings.json` |
 | antigravity | `AGENTS.md` + `.agents/rules/*.md` | `.agents/skills/` | `.agents/mcp_config.json` |
-| copilot | `AGENTS.md` + `.github/instructions/*.instructions.md` | `.agents/skills/` | `.vscode/mcp.json` |
+| copilot | `AGENTS.md` + `.github/instructions/*.instructions.md` | `.agents/skills/` | `.vscode/mcp.json` (VS Code). Copilot CLI reads `~/.copilot` and is pasted by hand |
 | generic | `AGENTS.md` | `.agents/skills/` | - |
 
-With several agents, always-on rules live only in the `AGENTS.md` block, so nothing is read twice. Agents without glob rules (codex, gemini, generic) get the glob rules as "Conditional" sections in `AGENTS.md`. Conventions and sources: [`docs/agents.md`](docs/agents.md).
+With several agents, always-on rules live only in the `AGENTS.md` block, so nothing is read twice. Agents without glob rules (codex, gemini, generic) also get the glob-rule bodies in that block, so the always-read text is larger than the Cursor always-on number below. `40-versioning` is checkout-only and is not copied into other projects. Windsurf and opencode have no kit of their own: use `-a generic --apply` and check that the agent reads `.agents/skills`. Conventions and sources: [`docs/agents.md`](docs/agents.md).
 
 </details>
 
@@ -294,7 +300,7 @@ url = "https://example.com/mcp"
 cloud = true
 
 [setup]
-mcp_add = ["graphify"]                 # every project; or per project: callrules -a cursor -w graphify
+mcp_add = ["graphify"]                 # every project; or per project: callrules -a cursor -w graphify --apply
 ```
 
 - A command without `/` is looked up on `PATH` at install and written as a full path. `{browser}` becomes an installed Brave, Chrome, or Chromium; without one, Playwright uses its own Chromium.
@@ -372,30 +378,36 @@ Design tokens belong in the files `DESIGN.md` names. Agents may add missing spac
 ```bash
 callrules new rule 35-api -d "When editing API handlers" -g '**/api/**'    # 00-19 always, 20-49 glob
 callrules new skill release-notes -d "Use when writing release notes." [--optional]
+callrules new remove rule 35-api
+callrules new remove skill release-notes
 
 callrules vendor add https://github.com/anthropics/skills                  # several skills: lists them
 callrules vendor add https://github.com/anthropics/skills -s frontend-design --pack anthropic-skills
 callrules vendor add https://github.com/owner/repo -s name --ref v1.2.0 --optional -n
 callrules vendor update -n           # which packs have a newer commit
 callrules vendor update [pack]       # update, then doctor + build
+callrules vendor remove demo         # pack or skill name: folder + manifest (+ [vendor] when empty)
 ```
 
 - Without `--local`, `new` registers in `manifest.toml` and syncs the precedence list in `00-main`.
 - `vendor add` copies the skill folder and the upstream LICENSE to `skills/vendor/<pack>/`, records repo, commit, and license in `manifest.toml`, and never runs third-party installers. It warns about repos without a LICENSE and descriptions over 45 words.
-- To remove a vendored skill, delete its folder, its `[skills.<name>]` block, and `[vendor.<pack>]` if it was the last one; then `callrules doctor` and `callrules build`.
+- `vendor update` copies each skill beside the old folder, then swaps; a failed copy leaves the pinned skill in place.
+- `vendor remove <pack|skill>` deletes the skill folder(s), drops `[skills.*]` and setup/optional list entries, and removes `[vendor.<pack>]` plus `skills/vendor/<pack>/` when the pack is empty.
 - MCP servers: `[mcp.<name>]` with `command`/`args` or `url`; at most 2 in `[setup]`; write `command` as a name and `{browser}` for the browser path.
-- New agent: `AGENTS`, `AGENT_INFO`, and `plan()` in `bin/callrules`, plus `docs/agents.md`.
+- New agent: `AGENTS` in `bin/callruleslib/paths.py`, `plan()` in `install.py`, `AGENT_INFO` in `kits.py`, plus `docs/agents.md`.
 
 </details>
 
 ## How it stays safe
 
-- Existing files are never overwritten; a rerun changes nothing.
+- Existing files are never overwritten. The same agents on a later run change nothing. Switching agents removes unedited files that agent no longer uses, and keeps edited ones.
 - `migrate` replaces only files that still match what it installed (sha256 in `.callrules.lock`).
 - Generated files that are no longer used are removed only if unedited; edited ones are reported.
 - MCP config is merged per server; your servers, your edits, and the rest of the file are kept. Invalid JSON/TOML is left untouched.
 - An existing `AGENTS.md` without a callrules block is kept as-is. For agents that need these rules in `AGENTS.md`, copy the block from `kits/<agent>/files/AGENTS.md` after running `callrules build`.
-- Installing into `/`, `~`, or this repo is refused.
+- Installing into `/`, `~`, or this repo is refused. Edit `rules/` here; do not reinstall callrules into this checkout (the live copy for your machine stays in other project folders).
+- The first install only previews. `--apply` writes. A later run in a project that already has `.callrules.lock` writes again.
+- `uninstall` removes only unedited managed files and callrules MCP servers; edited paths stay, and `.callrules.lock` is deleted. Those leftovers are yours on the next install and are not overwritten.
 
 ## Reference
 
@@ -407,9 +419,10 @@ callrules/
 ├── manifest.toml          setup, [user] defaults, overlaps, vendor pins
 ├── local.example.toml     template for your local.toml (gitignored)
 ├── local/                 your own rules/ and skills/ (gitignored)
-├── bin/callrules          the installer (Python 3.11+, standard library only)
+├── bin/callrules          entry point (Python 3.11+, standard library only)
+├── bin/callruleslib/      installer modules, one command area each
 ├── bin/callrules.cmd      Windows shim
-├── rules/                 default rules: 00-main, 10-dynamic-access, 20-coding, 30-frontend
+├── rules/                 00-main, 10-dynamic-access, 20-coding, 30-frontend; 40-versioning is checkout-only
 ├── skills/local/          adapted skills (upstream license in each folder)
 ├── skills/vendor/<pack>/  pinned third-party skills + LICENSE
 ├── templates/indexignore  becomes .cbmignore and .graphifyignore
@@ -443,16 +456,13 @@ callrules build
 python3 -m unittest discover -s tests     # end-to-end tests in temp folders
 ```
 
-CI runs ruff, `doctor`, `build`, and the tests on Linux (Python 3.11–3.13) and macOS, plus a Windows smoke test. New generator behavior gets a test in `tests/test_callrules.py`.
+CI runs ruff, `doctor`, `build`, and the tests on Linux (Python 3.11–3.13), plus a Windows smoke test. macOS is optional: it does not run on a pull request, and it runs on `master` or when the workflow is started by hand, without failing the run if the runner is unavailable. New generator behavior gets a test in `tests/`.
 
 ## Releases
 
-Release changes are listed in [CHANGELOG.md](CHANGELOG.md). Each release is marked
-by an annotated Git tag (`vMAJOR.MINOR.PATCH`) on `master`. While the project is
-on `0.x`, use a minor bump for features or breaking changes and a patch bump
-for fixes.
+Which number to ship, and when `VERSION` changes: rule `40-versioning`. Entries live in [CHANGELOG.md](CHANGELOG.md).
 
-1. On `master`, update `VERSION` in [bin/callrules](bin/callrules) and add the
+1. On `master`, update `VERSION` in [bin/callruleslib/paths.py](bin/callruleslib/paths.py) and add the
    matching version and date to the changelog.
 2. Run the development checks above and confirm `callrules --version` reports
    the new version.
