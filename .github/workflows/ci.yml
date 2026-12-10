@@ -20,16 +20,49 @@ jobs:
       AGENTRULES_HOME: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Docs only
+        id: docs
+        run: |
+          set -eu
+          only=false
+          base=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            base="${{ github.event.before }}"
+          fi
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ]; then
+            git diff --name-only "$base" HEAD > "$RUNNER_TEMP/changed"
+            if [ -s "$RUNNER_TEMP/changed" ]; then
+              only=true
+              while IFS= read -r f; do
+                case "$f" in
+                  README.md|CHANGELOG.md|LICENSE|THIRD_PARTY_NOTICES.md) ;;
+                  docs/*) ;;
+                  *) only=false; break ;;
+                esac
+              done < "$RUNNER_TEMP/changed"
+            fi
+          fi
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+          if [ "$only" = true ]; then echo "Docs-only change. Skipping lint, build, and tests."; fi
       - uses: actions/setup-python@v5
+        if: steps.docs.outputs.only != 'true'
         with:
           python-version: ${{ matrix.python }}
       - name: Lint
+        if: steps.docs.outputs.only != 'true'
         run: pip install ruff && ruff check --select F,E9,B,PLE --ignore E731 bin/callrules bin/callruleslib tests/
       - name: Doctor
+        if: steps.docs.outputs.only != 'true'
         run: python bin/callrules doctor
       - name: Build kits
+        if: steps.docs.outputs.only != 'true'
         run: python bin/callrules build
       - name: Tests
+        if: steps.docs.outputs.only != 'true'
         run: python -m unittest discover -s tests -v
 
   macos:
@@ -61,12 +94,44 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Docs only
+        id: docs
+        shell: bash
+        run: |
+          set -eu
+          only=false
+          base=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            base="${{ github.event.before }}"
+          fi
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ]; then
+            git diff --name-only "$base" HEAD > "$RUNNER_TEMP/changed"
+            if [ -s "$RUNNER_TEMP/changed" ]; then
+              only=true
+              while IFS= read -r f; do
+                case "$f" in
+                  README.md|CHANGELOG.md|LICENSE|THIRD_PARTY_NOTICES.md) ;;
+                  docs/*) ;;
+                  *) only=false; break ;;
+                esac
+              done < "$RUNNER_TEMP/changed"
+            fi
+          fi
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+          if [ "$only" = true ]; then echo "Docs-only change. Skipping install and tests."; fi
       - uses: actions/setup-python@v5
+        if: steps.docs.outputs.only != 'true'
         with:
           python-version: "3.13"
       - name: Doctor
+        if: steps.docs.outputs.only != 'true'
         run: python bin/callrules doctor
       - name: Install into temp projects
+        if: steps.docs.outputs.only != 'true'
         run: |
           python bin/callrules install "$RUNNER_TEMP/p1" -a claude --apply
           python bin/callrules install "$RUNNER_TEMP/p2" -a cursor,claude --apply
@@ -74,11 +139,14 @@ jobs:
           python bin/callrules migrate "$RUNNER_TEMP/p2" --apply
           python bin/callrules uninstall "$RUNNER_TEMP/p1" --apply
       - name: Uninstall and vendor remove
+        if: steps.docs.outputs.only != 'true'
         run: |
           python -m unittest discover -s tests -v -k uninstall
           python -m unittest discover -s tests -v -k vendor_remove
       - name: Build kits
+        if: steps.docs.outputs.only != 'true'
         run: python bin/callrules build
       - name: Windows shim
+        if: steps.docs.outputs.only != 'true'
         shell: cmd
         run: bin\callrules.cmd list
