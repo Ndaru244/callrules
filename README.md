@@ -456,7 +456,7 @@ callrules build
 python3 -m unittest discover -s tests     # end-to-end tests in temp folders
 ```
 
-CI runs ruff, `doctor`, `build`, and the tests on Linux (Python 3.11–3.13) and macOS, plus a Windows smoke test. New generator behavior gets a test in `tests/`.
+CI runs ruff, `doctor`, `build`, and the tests on Linux (Python 3.11–3.13), plus a Windows smoke test. macOS is optional: it does not run on a pull request, and it runs on `master` or when the workflow is started by hand, without failing the run if the runner is unavailable. New generator behavior gets a test in `tests/`.
 
 ## Releases
 
