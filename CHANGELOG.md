@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a code of conduct, contributing guide, security policy, and issue and pull request templates.
 - A pull request that only changes the README, changelog, license, or `docs/` still runs the required checks, and those checks finish without the test suite.
 
 ## 0.2.0 — 2026-12-10
