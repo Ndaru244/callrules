@@ -72,12 +72,14 @@ callrules doctor
 
 If `callrules` is not found, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` or `~/.zshrc`.
 
+Git is required; install it with your package manager if `git --version` fails.
+
 Optional tools:
 
 ```bash
-sudo apt install git nodejs npm ripgrep fd-find jq shellcheck      # Debian/Ubuntu (fd is `fdfind`)
-sudo dnf install git nodejs ripgrep fd-find jq ShellCheck          # Fedora
-sudo pacman -S git nodejs npm ripgrep fd jq shellcheck             # Arch
+sudo apt install nodejs npm ripgrep fd-find jq shellcheck      # Debian/Ubuntu (fd is `fdfind`)
+sudo dnf install nodejs ripgrep fd-find jq ShellCheck          # Fedora
+sudo pacman -S nodejs npm ripgrep fd jq shellcheck             # Arch
 npm install -g @ast-grep/cli @playwright/cli@latest
 ```
 
@@ -195,7 +197,7 @@ Measured with `callrules doctor` (chars/4, Cursor):
 
 | Session | Tokens |
 |---|---|
-| Question, planning | 1.94K |
+| Question, planning | 1.97K |
 | Coding | 2.4K |
 | Small UI edit | 2.8K |
 | Debugging | 3.3K |
@@ -204,7 +206,7 @@ Measured with `callrules doctor` (chars/4, Cursor):
 | Landing page | 10.2K |
 | New screen (`antislop` + `antislop-ui`) | 24.4K |
 
-The first row is the Cursor always-on total from `callrules doctor` (chars/4, currently 1941). A setup that includes Codex, Gemini, or generic also inlines `20-coding` and `30-frontend` into `AGENTS.md`, so that block is larger than this row. Later rows add the skills read for that task and are estimates. Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may exceed that when read once per task; the rules forbid re-reading files and skills already in context.
+The first row is the Cursor always-on total from `callrules doctor` (chars/4, currently 1966). A setup that includes Codex, Gemini, or generic also inlines `20-coding` and `30-frontend` into `AGENTS.md`, so that block is larger than this row. Later rows add the skills read for that task and are estimates. Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may exceed that when read once per task; the rules forbid re-reading files and skills already in context.
 
 </details>
 
@@ -321,7 +323,12 @@ callrules new skill my-release -d "Use when preparing a release of my apps." --l
 callrules build      # or, in a project: callrules migrate . --apply
 ```
 
-- **Your rules win.** They are not in the default precedence list, so they override the default rules on conflict. This is also how you change the default style without editing `00-main`.
+- **Your rules win.** They are not in the default precedence list, so they override the default rules on conflict, in every agent. Where rules are merged into `AGENTS.md`, yours get their own `User rules` section. This is also how you change the default style without editing `00-main`. For example, in a `--local` rule:
+
+  ```md
+  - Explain your reasoning; no bullet limit.
+  - Offer alternatives when there is a real trade-off.
+  ```
 - **Your skills are picked automatically** when their description matches the task, and agents prefer them over a default skill that fits less well.
 - New files contain a `TODO(callrules)` placeholder; `callrules doctor` warns until you replace it.
 
@@ -401,6 +408,7 @@ callrules vendor remove demo         # pack or skill name: folder + manifest (+ 
 
 ## How it stays safe
 
+- A skill folder that already holds your own skill with the same name is left as it is.
 - Existing files are never overwritten. The same agents on a later run change nothing. Switching agents removes unedited files that agent no longer uses, and keeps edited ones.
 - `migrate` replaces only files that still match what it installed (sha256 in `.callrules.lock`).
 - Generated files that are no longer used are removed only if unedited; edited ones are reported.

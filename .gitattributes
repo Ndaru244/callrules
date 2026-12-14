@@ -1,2 +1,6 @@
+# LF everywhere, so a Windows checkout does not install CRLF shell scripts
+* text=auto eol=lf
 *.cmd text eol=crlf
+# vendored files stay byte for byte as upstream ships them
+skills/vendor/** -text
 bin/callrules text eol=lf

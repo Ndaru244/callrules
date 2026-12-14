@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-14
+
+- `migrate` and `uninstall` ignore paths in `.callrules.lock` that point outside the project.
+- Updating an existing file, such as an MCP config, keeps its permissions.
+- An MCP config that is a symlink, sits in a symlinked folder, or has an unexpected layout is left untouched instead of being written through or ending in a traceback.
+- A broken `AGENTS.md` symlink no longer stops the install.
+- On Windows, piped output no longer crashes on a character the code page lacks, and a checkout keeps LF line endings.
+- Your own rules now win over the defaults in agents that read `AGENTS.md`: they are listed by name in a `User rules` section. `00-main` states the order between your rules, the default rules, and skills.
+- A skill folder that holds your own skill with the same name gets no files added to it.
+- `doctor` warns about a local rule that has the name of a default rule.
+- Install warns when an MCP server command is not found.
+- `doctor` no longer lists the GNOME-only tools `gjs` and `journalctl`.
+
 ## 0.2.1 — 2026-12-10
 
 - Added a code of conduct, contributing guide, security policy, and issue and pull request templates.
