@@ -33,6 +33,10 @@ from callruleslib.paths import AGENTS, CMDS, LOCK, VERSION, die
 
 
 def main():
+    # a Windows pipe uses a narrow code page: print "?" for what it cannot hold instead of crashing
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     argv = sys.argv[1:]
     if argv and argv[0] == "new":
         return new_cmd(argv[1:])

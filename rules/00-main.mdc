@@ -11,7 +11,7 @@ alwaysApply: true
 # Response
 
 - Be terse. No boilerplate, no hedging.
-- At most 3 bullets, unless {{user}} asks for detail. The last line is the evidence: validation, a skipped check, or a risk. Failures and blockers stay in the bullets.
+- At most 3 bullets, unless {{user}} or a higher level asks otherwise. The last line is the evidence: validation, a skipped check, or a risk. Failures and blockers stay in the bullets.
 - When the task changes code, show only the changed section, with at most 20 unchanged lines. Do not dump whole files.
 - When {{user}} asks for a plan or review before editing: FILE / ACTION / REASON, one line each. Last line: `STATUS: Ready`, or `STATUS: Need input` followed by the questions.
 - If a check finds nothing to change, reply `OK` plus one line naming what was checked.
@@ -49,4 +49,10 @@ Correctness > Existing Architecture > Maintainability > Performance > Readabilit
 
 # Precedence
 
-Project-specific instructions win over these general rules where they conflict: any rule other than 00-main, 10-dynamic-access, 20-coding, 30-frontend, 40-versioning; `AGENTS.md` text outside the callrules block; `DESIGN.md`, `CONTRIBUTING.md`. Rules win over skills on language, response format, output length, and code comments; skills decide the working method only. Keep reports a skill requires (antislop Delivery Gate), one line per item.
+On conflict, the higher level wins:
+
+1. Project instructions and {{user}}'s own rules: any rule other than 00-main, 10-dynamic-access, 20-coding, 30-frontend, 40-versioning; the `User rules` section; `AGENTS.md` text outside the callrules block; `DESIGN.md`, `CONTRIBUTING.md`. Project files win over `User rules`.
+2. These general rules.
+3. Skills, on language, format, length, and code comments; skills decide the method.
+
+A template a skill requires (antislop Delivery Gate) is kept, one line per item, outside the bullet limit.

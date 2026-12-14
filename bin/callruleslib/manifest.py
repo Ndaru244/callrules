@@ -16,6 +16,12 @@ def manifest():
     return m
 
 
+def default_rules():
+    """Rule names shipped by manifest.toml. Any other rule is the user's own and wins over them."""
+    with open(ROOT / "manifest.toml", "rb") as f:
+        return set(tomllib.load(f)["setup"]["rules"])
+
+
 def parse_fm(text):
     """-> (dict, body, raw_frontmatter). Simple key: value parser (enough for .mdc/SKILL.md)."""
     if not text.startswith("---"):

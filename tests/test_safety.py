@@ -1,4 +1,4 @@
-import hashlib, json, os
+import hashlib, json, os, unittest
 from pathlib import Path
 
 from support import FAST, ROOT, Base, sha
@@ -198,3 +198,50 @@ class Safety(Base):
         servers = json.loads(own.read_text(encoding="utf-8"))["mcpServers"]
         self.assertEqual(servers, {"mine": {"command": "x"}})
         self.assertNotEqual(self.cr("uninstall", "--apply", ok=False).returncode, 0)
+
+    def test_uninstall_ignores_lock_paths_outside_the_project(self):
+        project = self.t / "project"
+        project.mkdir()
+        victim = self.t / "victim.txt"
+        victim.write_text("keep\n", encoding="utf-8")
+        files = {rel: {"sha": sha(victim)} for rel in ("../victim.txt", victim.as_posix())}
+        (project / ".callrules.lock").write_text(json.dumps({"agents": ["claude"], "files": files}), encoding="utf-8")
+        r = self.cr("uninstall", str(project), "--apply")
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep\n")
+        self.assertIn("outside the project", r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_mcp_merge_keeps_file_permissions(self):
+        config = self.t / ".mcp.json"
+        config.write_text('{"mcpServers": {"mine": {"command": "x"}}}', encoding="utf-8")
+        config.chmod(0o600)
+        self.cr("-a", "claude", *FAST)
+        self.assertIn("playwright", config.read_text(encoding="utf-8"))
+        self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+
+    def test_unexpected_mcp_layout_is_left_untouched(self):
+        config = self.t / ".mcp.json"
+        for text in ("[]", "1", '{"mcpServers": null}', '{"mcpServers": []}'):
+            with self.subTest(text=text):
+                config.write_text(text, encoding="utf-8")
+                r = self.cr("-a", "claude", *FAST)
+                self.assertEqual(config.read_text(encoding="utf-8"), text)
+                self.assertIn("unexpected JSON layout", r.stdout)
+                self.assertTrue((self.t / ".callrules.lock").is_file())
+
+    @unittest.skipIf(os.name == "nt", "symlinks")
+    def test_mcp_is_not_written_through_a_symlink(self):
+        project, outside = self.t / "project", self.t / "outside"
+        project.mkdir()
+        outside.mkdir()
+        (project / ".cursor").symlink_to(outside, target_is_directory=True)
+        self.cr(str(project), "-a", "cursor", *FAST)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    @unittest.skipIf(os.name == "nt", "symlinks")
+    def test_broken_agents_md_symlink_is_kept(self):
+        link = self.t / "AGENTS.md"
+        link.symlink_to("missing/AGENTS.md")
+        self.cr("-a", "codex", *FAST)
+        self.assertTrue(link.is_symlink())
+        self.assertTrue((self.t / ".callrules.lock").is_file())

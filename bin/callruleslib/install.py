@@ -1,7 +1,7 @@
-import datetime, difflib, json, os, re, tomllib
+import datetime, difflib, json, os, re, shutil, stat, tomllib
 from pathlib import Path
 
-from callruleslib.manifest import load_rule, manifest, render, resolve, skill_files, skill_md
+from callruleslib.manifest import default_rules, load_rule, manifest, render, resolve, skill_files, skill_md
 from callruleslib.mcp import MCP_FILES, mcp_entry, mcp_reconcile, toml_set
 from callruleslib.paths import AGENTS, AGENTS_DIR, BEGIN, END, LOCK, NO_GLOB, ROOT, die, find_begin, sha
 
@@ -12,6 +12,19 @@ def short_diff(path, old, new, limit=40):
     if len(lines) > limit:
         lines = lines[:limit] + [f"... ({len(lines) - limit} more lines)"]
     return lines
+
+
+def via_symlink(target, p):
+    """True if p, or a folder between target and p, is a symlink."""
+    return any(q.is_symlink() for q in (p, *p.parents) if q != target and target in q.parents)
+
+
+def in_project(target, rel):
+    """True if a path read from the lock names something inside the project."""
+    path = Path(rel)
+    if path.anchor or ".." in path.parts or not path.parts:
+        return False
+    return (target / path).parent.resolve().is_relative_to(target.resolve())
 
 
 def cursor_rule(r):
@@ -53,13 +66,34 @@ def native_always_files(r, agents):
     return acts
 
 
+def demote(body, levels):
+    """Push markdown headings down by `levels`; fenced code is left as is."""
+    out, fenced = [], False
+    for line in body.split("\n"):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        out.append("#" * levels + line if not fenced and re.match(r"#+ ", line) else line)
+    return "\n".join(out)
+
+
+def user_section(rules):
+    """The user's own rules inside AGENTS.md, set apart and named so they are not read as defaults."""
+    parts = ["## User rules\n\nThese win over every rule above where they conflict."]
+    for r in rules:
+        when = "" if r.always else "Only for files matching " + ", ".join(f"`{g}`" for g in r.globs) + ".\n\n"
+        parts.append(f"### {r.name}: {r.fm.get('description', r.name)}\n\n{when}{demote(r.body.strip(), 3)}")
+    return "\n\n".join(parts)
+
+
 def plan(m, sel, agents, target=None, kit=False):
     """List of actions: dict(path, kind, ...). Reads disk only. kit=True: real copies only (no symlinks)."""
     acts = []
     others = [a for a in agents if a != "cursor"]
     am = target / "AGENTS.md" if target else None
     # user-owned AGENTS.md (no callrules block) is left alone -> core rules go to per-agent rules folders
-    fallback = bool(am and am.exists() and find_begin(am.read_text(encoding="utf-8", errors="replace")) < 0)
+    # a broken symlink or a folder named AGENTS.md is user-owned too
+    fallback = bool(am and os.path.lexists(am)
+                    and (not am.is_file() or find_begin(am.read_text(encoding="utf-8", errors="replace")) < 0))
     rules = sorted((load_rule(r, m) for r in sel["rules"]), key=lambda r: r.name)
     rules = [r for r in rules if r.fm.get("checkoutOnly", "").lower() != "true"]
     always = [r for r in rules if r.always]
@@ -81,10 +115,14 @@ def plan(m, sel, agents, target=None, kit=False):
         if any(a in agents for a in NO_GLOB):
             print("  ! codex/gemini/generic need AGENTS.md: run callrules build and copy the block from kits/<agent>/files/AGENTS.md in the source checkout")
     else:
-        parts = [r.body.strip() for r in always]
+        shipped = default_rules()
+        parts = [r.body.strip() for r in always if r.name in shipped]
         if cond_in_agents_md:
-            for r in cond:
+            for r in [x for x in cond if x.name in shipped]:
                 parts.append(f"## Conditional: {r.fm.get('description', r.name)}\n\n" + re.sub(r"^# ", "### ", r.body.strip(), flags=re.M))
+        own = [r for r in (always + cond if cond_in_agents_md else always) if r.name not in shipped]
+        if own:
+            parts.append(user_section(own))
         acts.append(dict(path="AGENTS.md", kind="block", text="\n\n".join(parts) + "\n", src="agents-md"))
         if not cond_in_agents_md:
             for r in cond:
@@ -137,9 +175,19 @@ def plan(m, sel, agents, target=None, kit=False):
 def write_bytes(p, data, replace=False, mode=None):
     p.parent.mkdir(parents=True, exist_ok=True)
     if replace:
+        # keep the permissions of the file being replaced (a config with tokens may be 0600)
+        if mode is None and p.exists():
+            mode = stat.S_IMODE(p.stat().st_mode)
         tmp = p.with_name(p.name + ".callrules-tmp")
-        tmp.write_bytes(data)
+        tmp.unlink(missing_ok=True)
+        # private until chmod below, so the content is never more readable than the original
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        if mode is not None:
+            os.chmod(tmp, mode)
         os.replace(tmp, p)
+        return
     else:
         with open(p, "xb") as f:
             f.write(data)
@@ -170,15 +218,22 @@ def apply(acts, target, mode, dry, old_lock):
     def mcp_apply(rel, fmt, key, want):
         p = target / rel
         tracked = oldf.get(rel, {}).get("mcp", {})
-        txt = p.read_text(encoding="utf-8") if p.is_file() else ""
-        try:
-            data = (json.loads(txt or "{}") if fmt == "json" else tomllib.loads(txt)) if txt.strip() else {}
-        except (json.JSONDecodeError, tomllib.TOMLDecodeError):
-            note("skip", rel, f"invalid {fmt.upper()}, left untouched")
+
+        def leave(why):
+            note("skip", rel, why + ", left untouched")
             if tracked:
                 newf[rel] = oldf[rel]
-            return
-        cur = data.get(key, {}) if isinstance(data.get(key, {}), dict) else {}
+
+        if via_symlink(target, p):
+            return leave("symlink")
+        try:
+            txt = p.read_text(encoding="utf-8") if p.is_file() else ""
+            data = (json.loads(txt or "{}") if fmt == "json" else tomllib.loads(txt)) if txt.strip() else {}
+        except (UnicodeDecodeError, json.JSONDecodeError, tomllib.TOMLDecodeError):
+            return leave(f"invalid {fmt.upper()}")
+        if not isinstance(data, dict) or not isinstance(data.get(key, {}), dict):
+            return leave(f"unexpected {fmt.upper()} layout")
+        cur = data.get(key, {})
         ops, newt, pend = mcp_reconcile(cur, want, tracked, mode)
         if ops:
             if fmt == "json":
@@ -212,10 +267,7 @@ def apply(acts, target, mode, dry, old_lock):
                 except tomllib.TOMLDecodeError:
                     parsed = None
                 if parsed != expected:
-                    note("skip", rel, "unsupported TOML layout, left untouched")
-                    if tracked:
-                        newf[rel] = oldf[rel]
-                    return
+                    return leave("unsupported TOML layout")
             if not dry:
                 if out:
                     write_bytes(p, out.encode(), replace=p.exists())
@@ -239,6 +291,9 @@ def apply(acts, target, mode, dry, old_lock):
         if rel in planned or not os.path.lexists(p):
             continue
         info = oldf.get(rel) or old_orphans.get(rel) or {}
+        if not in_project(target, rel):
+            note("skip", rel, "lock path outside the project, ignored")
+            continue
         if "mcp" in info:
             key = next((kk for f, kk in MCP_FILES.values() if f == rel), "mcp_servers")
             mcp_apply(rel, "toml" if rel.endswith(".toml") else "json", key, {})
@@ -305,9 +360,26 @@ def apply(acts, target, mode, dry, old_lock):
                     break
             gone.add(str(d.relative_to(target)))
 
+    # a skill folder that already holds someone else's SKILL.md is theirs: add nothing to it
+    theirs = set()
+    for a in acts:
+        rel, p = a["path"], target / a["path"]
+        if not (a["kind"] == "file" and a["src"].startswith("skill:") and rel.count("/") == 3 and rel.endswith("/SKILL.md")):
+            continue
+        info = oldf.get(rel)
+        if (info is None or info.get("user")) and p.is_file() and not via_symlink(target, p) and sha(p.read_bytes()) != sha(a["data"]):
+            theirs.add(rel.removesuffix("SKILL.md"))
+
     for a in acts:
         rel, p = a["path"], target / a["path"]
         k = a["kind"]
+        folder = next((x for x in theirs if rel.startswith(x)), None)
+        if folder:
+            if rel in oldf:
+                newf[rel] = oldf[rel]
+            if rel == folder + "SKILL.md":
+                note("skip", folder, "your own skill with this name, left untouched")
+            continue
         removed = rel in gone or any(rel.startswith(g + "/") for g in gone)
         if k == "file":
             want = sha(a["data"])
@@ -470,6 +542,10 @@ def run(target, agents, with_, no_mcp, mode, dry, write_lock=True, verbose=False
     for n in sel["mcp"]:
         if m["mcp"][n].get("cloud"):
             print(f"  ! warning: MCP {n} is a cloud service (not fully local)")
+    for n in sel["mcp"]:
+        cmd = m["mcp"][n].get("command")
+        if cmd and not quiet and not shutil.which(cmd):
+            print(f"  ! warning: MCP {n}: '{cmd}' not found, so the agent cannot start it. Install it, or drop it with -x {n}")
     for o in m.get("overlap", []):
         if o.get("kind") == "conflict" and all(s in sel["skills"] for s in o["skills"]):
             print(f"  ! warning: {' + '.join(o['skills'])} overlap: {o['note']}")

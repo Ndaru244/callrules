@@ -14,8 +14,6 @@ TOOLS = [
     ("biome", ["biome"], "per project: npm install -D --save-exact @biomejs/biome"),
     ("phpstan", ["phpstan"], "per project: composer require --dev phpstan/phpstan  (or composer global require phpstan/phpstan)"),
     ("dart", ["dart"], "only for Dart/Flutter projects: comes with the Flutter SDK"),
-    ("gjs", ["gjs"], "only for GNOME extensions: package gjs"),
-    ("journalctl", ["journalctl"], "only for GNOME extensions on Linux: part of systemd"),
     ("node", ["node"], "Node.js 18+: package nodejs, brew install node, winget OpenJS.NodeJS.LTS"),
     ("playwright-cli", ["playwright-cli"], "npm install -g @playwright/cli@latest   (or `npx playwright cli` in projects with Playwright >= 1.59)"),
     ("codebase-memory-mcp", ["codebase-memory-mcp"], "see https://github.com/DeusData/codebase-memory-mcp (put the binary on PATH)"),
@@ -69,6 +67,8 @@ def check_sources(m):
         if f.suffix != ".mdc":
             warns.append(f"rule {f.name}: not .mdc (ignored)")
             continue
+        if own and (ROOT / "rules" / f.name).exists():
+            warns.append(f"rule local/rules/{f.name}: same name as a default rule, so it is ignored; rename it")
         r = Rule(f.stem, f.read_text(encoding="utf-8"))
         if not re.match(r"^\d\d-[a-z0-9-]+$", r.name):
             errs.append(f"rule {f.name}: name must be NN-name")
