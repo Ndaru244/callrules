@@ -1,35 +1,46 @@
-"""callrules: install agent rules, skills, and MCP from a callrules checkout into a project (one setup for all).
+"""callrules: install agent rules, skills, and MCP into projects, per profile.
 
-Commands:
-  callrules --version
-  callrules [install] [DIR] [-a cursor,claude,codex,gemini,antigravity,copilot,generic|all] [-w add] [-x drop] [--no-mcp] [--apply|-n]
-  Agents that only read AGENTS.md (Windsurf, opencode, and others): -a generic --apply. Copilot CLI MCP is pasted into ~/.copilot; VS Code uses .vscode/mcp.json.
-  Flow: install --apply → status / migrate → uninstall. A project with no lock only previews until --apply.
-  (per-machine skill/MCP choices: local.toml overrides manifest.toml in the source checkout; see README)
-  callrules migrate [DIR] [--apply]   (dry-run by default; only updates files you have not edited)
-  callrules uninstall [DIR] [--apply] (dry-run by default; remove unedited managed files, keep edits)
-  callrules build [--local]           (kits from manifest.toml; --local also applies local.toml)
-  callrules doctor [DIR]              (sources, token overhead, CLI tools, MCP, project status; --mcp starts each server)
-  callrules status [DIR] | list
+Project (run in the project folder, or pass -C DIR):
+  callrules                                     terminal: wizard; otherwise status + ready-to-run commands
+  callrules install <agent,...> [profile,...] [-w ITEM,...] [-x ITEM,...] [--no-mcp] [-y]
+  callrules status [--json] | migrate [-y] | uninstall [-y]
+  callrules doctor [profile] [--mcp]
+Sources (this checkout):
+  callrules profile list | show <p> | new <p> [-e parent,...] [--label T] | add <p> <name,...> | drop <p> <name,...> | remove <p>
+  callrules rule list | new <NN-name> -d "When ..." [-g 'glob,...'] [--local] [--to p,...] | remove <NN-name>
+  callrules skill list | new <name> -d "Use when ..." [--local] [--to p,...] | remove <name>
+  callrules vendor list | add <repo> [-s skill,... | --all] [--pack P] [--ref R] [--to p,...] | update [pack ...] | remove <pack|skill> ...
+  callrules mcp list | add <name> (--command CMD [--args "a b"] | --url URL) [--cloud] [--to p,...] | remove <name> | check [name]
+  callrules kit build [agent,...|all] [profile,...] [--local] | kit list
 
-Authoring sources (rules/, skills/, manifest.toml):
-  callrules new rule NN-name -d "when it applies" [-g 'glob,glob']  (00-19 always on, 20-49 glob; 50+ = project)
-  callrules new skill name -d "Use when ..." [--optional]
-  callrules new remove rule|skill NAME   (drop the file and its manifest or local.toml entry)
-  callrules vendor add <url-repo> [-s skill,skill | --all] [--pack P] [--ref R] [--optional] [-n]
-  callrules vendor update [pack ...] [--ref R] [-n]                 (then doctor + build automatically)
-  callrules vendor remove <pack|skill> ... [-n]                   (folder + manifest; drops [vendor] when empty)
+Writing commands preview first and write only with -y (--apply works too). `profile`/`mcp` write to local/ unless --global.
+Agents: cursor, claude, codex, gemini, antigravity, copilot, generic, all. Exit codes: 0 ok, 1 failed check, 2 invalid or missing input.
+Help per command: callrules <command> -h, e.g. callrules profile add -h
 """
 
 import argparse, sys
-from pathlib import Path
 
-from callruleslib.author import new_cmd, vendor_cmd
-from callruleslib.doctor import doctor
-from callruleslib.install import check_target, read_lock, run, status, uninstall
-from callruleslib.kits import build, list_
-from callruleslib.manifest import manifest
-from callruleslib.paths import AGENTS, CMDS, LOCK, VERSION, die
+from callruleslib import ui
+from callruleslib.commands import kit, mcp, profile, project, rule, skill, vendor
+from callruleslib.paths import VERSION, die
+
+OLD = {"-a": "callrules install <agent> [profile] -y", "--agents": "callrules install <agent> [profile] -y",
+       "build": "callrules kit build [agent,...|all] [profile,...]", "list": "callrules profile list / profile show <profile>",
+       "new": "callrules rule new ... -y / skill new ... -y / rule remove NAME -y / skill remove NAME -y", "update": "callrules migrate -y"}
+
+
+def parser():
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("-y", "--yes", "--apply", dest="yes", action="store_true", help="write (otherwise: preview)")
+    common.add_argument("--no-input", action="store_true", help="never prompt")
+    ap = argparse.ArgumentParser(prog="callrules", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 parents=[common], usage="callrules [command] ...")
+    ap.add_argument("--version", action="version", version=f"callrules {VERSION}")
+    ap.add_argument("-C", "--dir", default=".", help="project folder for the bare command")
+    sub = ap.add_subparsers(dest="cmd", metavar="COMMAND")
+    for mod in (project, profile, rule, skill, vendor, mcp, kit):
+        mod.register(sub, common)
+    return ap, sub
 
 
 def main():
@@ -38,74 +49,21 @@ def main():
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     argv = sys.argv[1:]
-    if argv and argv[0] == "new":
-        return new_cmd(argv[1:])
-    if argv and argv[0] == "vendor":
-        return vendor_cmd(argv[1:])
-    if argv and argv[0] in ("-h", "--help", "help"):
-        print(__doc__)
-        return 0
-    cmd = argv.pop(0) if argv and argv[0] in CMDS else "install"
-    ap = argparse.ArgumentParser(prog=f"callrules {cmd}")
-    ap.add_argument("--version", action="version", version=f"callrules {VERSION}")
-    ap.add_argument("dir", nargs="?", default=".")
-    ap.add_argument("-p", "--profile", help="deprecated: one setup for all, this option is ignored")
-    ap.add_argument("-a", "--agents", help="cursor,claude,codex,gemini,antigravity,copilot,generic or all")
-    ap.add_argument("-w", "--with", dest="with_", help="add optional skills/MCP (comma-separated; `none` = clear)")
-    ap.add_argument("-x", "--without", help="drop skills/MCP from the setup (comma-separated; `none` = clear)")
-    ap.add_argument("--no-mcp", action="store_true")
-    ap.add_argument("-n", "--dry-run", action="store_true")
-    ap.add_argument("--apply", action="store_true", help="install (first time), migrate, uninstall: write changes")
-    ap.add_argument("-v", "--verbose", action="store_true")
-    ap.add_argument("--mcp", action="store_true", help="doctor: start each MCP server and test initialize")
-    ap.add_argument("--local", action="store_true", help="build: merge local.toml into the kits")
-    a = ap.parse_args(argv)
-    if cmd == "list":
-        return list_()
-    if cmd == "build":
-        return build(merge_local=a.local)
-    if a.dir in AGENTS + ["all"] and "/" not in a.dir and "\\" not in a.dir:
-        die(f"'{a.dir}' was read as the target folder; did you mean `-a {a.dir}`? Use ./{a.dir} if that folder is the project.")
-    target = Path(a.dir).expanduser().resolve()
-    if cmd == "doctor":
-        return doctor(target if a.dir != "." or (target / LOCK).exists() else None, check_mcp=a.mcp)
-    if cmd == "status":
-        return status(target)
-    if cmd == "uninstall":
-        dry = not a.apply or a.dry_run
-        uninstall(target, dry=dry, verbose=a.verbose)
-        return 0
-    check_target(target)
-    m = manifest()
-    lock = read_lock(target) if target.exists() else None
-    split = lambda s: [x.strip() for x in s.split(",") if x.strip()]
-    if a.profile:
-        print(f"  ! -p/--profile ('{a.profile}') ignored: one setup for all")
-    agents = split(a.agents) if a.agents else (lock or {}).get("agents") or list(m["defaults"]["agents"])
-    if "all" in agents:
-        agents = list(AGENTS)
-    pick = lambda v, key: (lock or {}).get(key, []) if v is None else ([] if v.strip().lower() == "none" else split(v))
-    with_ = pick(a.with_, "with")
-    without = pick(a.without, "without")
-    no_mcp = a.no_mcp or (lock or {}).get("no_mcp", False)
-    if cmd == "install":
-        first = not lock
-        dry = a.dry_run or (first and not a.apply)
-        if not dry:
-            target.mkdir(parents=True, exist_ok=True)
-        st = run(target, agents, with_, no_mcp, "install", dry, verbose=a.verbose, without=without)
-        if dry and first:
-            print("  (dry-run) nothing installed yet. Run again with --apply")
-        elif st.get("skip") and not dry:
-            print("  info: skipped files are not overwritten. Update unedited files: callrules migrate . --apply")
-        return 0
-    if cmd in ("migrate", "update"):
-        if not target.is_dir():
-            die(f"folder not found: {target}")
-        if not a.agents and not lock:
-            die("no .callrules.lock, cannot guess the agents: pass them, e.g. `callrules migrate . -a claude`")
-        dry = not a.apply or a.dry_run
-        run(target, agents, with_, no_mcp, "migrate", dry, verbose=a.verbose, without=without)
-        if dry:
-            print("  (dry-run) run again with --apply to apply")
-        return 0
+    if argv and argv[0] == "help":
+        argv = ["--help"]
+    ap, sub = parser()
+    if argv and argv[0] in OLD:
+        die(f"`callrules {argv[0]}` was replaced in 0.4.0: use `{OLD[argv[0]]}` (see CHANGELOG.md)")
+    if argv and not argv[0].startswith("-") and argv[0] not in sub.choices:
+        die(f"unknown command: {argv[0]}{ui.suggest(argv[0], sub.choices)}; commands: {', '.join(sub.choices)}")
+    a, extra = ap.parse_known_args(argv)
+    # argparse does not fill an optional positional that comes after a flag (install cursor -x a frontend-template)
+    for name in getattr(a, "late", ()):
+        if getattr(a, name) is None and extra and not extra[0].startswith("-"):
+            setattr(a, name, extra.pop(0))
+    if extra:
+        ap.error(f"unrecognized arguments: {' '.join(extra)}")
+    ui.no_input = a.no_input
+    if not a.cmd:
+        return project.home(a)
+    return a.func(a) or 0
