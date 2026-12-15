@@ -1,4 +1,5 @@
 """Project commands: install, status, migrate, uninstall, doctor, and the bare `callrules` (wizard or next steps)."""
+import argparse
 from pathlib import Path
 
 from callruleslib import ui
@@ -10,7 +11,7 @@ from callruleslib.paths import AGENTS, LEGACY_PROFILE, LOCK, ROOT, VERSION, die
 
 
 def add_dir(p):
-    p.add_argument("-C", "--dir", default=".", help="project folder (default: the current folder)")
+    p.add_argument("-C", "--dir", default=argparse.SUPPRESS, help="project folder (default: the current folder)")
 
 
 def register(sub, common):

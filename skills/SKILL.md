@@ -41,7 +41,7 @@ callrules -C DIR uninstall -y                                 # remove unedited 
 | MCP server | `callrules mcp add <name> --command CMD --args "a b"` or `--url URL` |
 | Remove | `callrules rule\|skill\|mcp\|profile remove <name>` |
 
-- Without `--to` a rule or skill goes to `templates/default/` (every profile). `--local` keeps it personal in `local/` (gitignored); `profile` and `mcp` write to `local/` unless `--global`.
+- Without `--to` a rule or skill goes to `templates/default/` (every profile). `--local` keeps it personal in `local/` (gitignored); a rule for a personal profile (made in `local/`) needs `--local` too; `profile` and `mcp` write to `local/` unless `--global`.
 - Rule numbers: `00-29` and `40` for `default/`, `30-49` for one profile, `50+` only with `--local`. Keep each number unique.
 - After a source change: `callrules doctor` must print OK, then `callrules kit build all`. Do not hand-edit `manifest.toml` or `profile.toml` for what a command covers.
 

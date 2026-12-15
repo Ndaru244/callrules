@@ -27,6 +27,12 @@ class Cli(Scratch):
         self.assertEqual(sorted(p.relative_to(self.home) for p in self.home.rglob("*") if "vendor" not in p.parts), before)
         self.assertEqual(list(self.t.iterdir()), [])
 
+    def test_dir_flag_works_before_and_after_the_command(self):
+        self.cr("-C", str(self.t), "install", "codex", "--no-mcp", "-y", cwd=self.home)
+        self.assertEqual(self.lock()["agents"], ["codex"])
+        self.assertIn("ok", self.cr("status", "-C", str(self.t), cwd=self.home).stdout)
+        self.assertIn("ok", self.cr("-C", str(self.t), "status", cwd=self.home).stdout)
+
     def test_profile_new_add_drop_remove(self):
         self.home_cr("profile", "new", "web-shop", "-e", "frontend-template", "--label", "Web Shop", "-y")
         path = "local/profiles/web-shop/profile.toml"
