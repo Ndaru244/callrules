@@ -4,8 +4,8 @@ Install the same **rules, agent skills, and Model Context Protocol (MCP) configu
 
 callrules supports **Cursor, Claude Code, Codex, Gemini CLI, Antigravity, and GitHub Copilot**, plus other agents that read `AGENTS.md`.
 
-- Start with a curated setup for coding, debugging, UI work, and browser checks.
-- Keep personal defaults in `local.toml` and add rules or skills for individual projects.
+- Pick a profile: `default` (coding, debugging, commits), `frontend-template` (adds UI work and browser checks), or one you define once and reuse.
+- Keep personal settings in `local/` (gitignored) and add rules or skills for individual projects.
 - Run the installer with Python 3.11+ and Git. No Python packages to install.
 
 [Latest release](https://github.com/Ndaru244/callrules/releases/latest) · [Changelog](CHANGELOG.md)
@@ -17,8 +17,8 @@ On Linux or macOS, clone callrules and preview a setup for Codex and Claude Code
 ```bash
 git clone https://github.com/Ndaru244/callrules ~/callrules
 cd /path/to/your-project
-python3 ~/callrules/bin/callrules -a codex,claude
-python3 ~/callrules/bin/callrules -a codex,claude --apply
+python3 ~/callrules/bin/callrules install codex,claude          # preview
+python3 ~/callrules/bin/callrules install codex,claude -y       # write
 ```
 
 ### Update a project without losing local edits
@@ -26,11 +26,15 @@ python3 ~/callrules/bin/callrules -a codex,claude --apply
 After updating your callrules checkout, preview the migration from your project directory, then apply it:
 
 ```bash
-python3 ~/callrules/bin/callrules migrate .
-python3 ~/callrules/bin/callrules migrate . --apply
+python3 ~/callrules/bin/callrules migrate
+python3 ~/callrules/bin/callrules migrate -y
 ```
 
 The installer tracks managed files in `.callrules.lock`, so migrations can skip files you edited. If your project already has its own `AGENTS.md`, see [how callrules handles existing files](#how-it-stays-safe).
+
+## Use with an AI agent
+
+Give an agent [skills/SKILL.md](skills/SKILL.md) (a skill or a pasted prompt): see [skills/README.md](skills/README.md).
 
 ## Contents
 
@@ -124,36 +128,41 @@ npm install -g @ast-grep/cli @playwright/cli@latest     # optional
 
 ## Use in a project
 
-Run from the project root:
+Run from the project root, or pass `-C DIR`:
 
 ```bash
-callrules -a claude              # preview (no lock yet)
-callrules -a claude --apply      # install; several agents: -a cursor,claude
-callrules -a claude -n           # preview, same as omitting --apply the first time
-callrules status                 # managed files: ok / edited / missing
-callrules migrate . --apply      # update what you have not edited (dry run without --apply)
-callrules uninstall . --apply    # remove unedited managed files; edited paths stay (dry run without --apply)
-callrules doctor [--mcp]         # checkout sources and tokens; with a project lock, also that project. --mcp starts each server
-callrules list                   # what the setup contains
-callrules --version              # installed callrules version
+callrules                                   # in a terminal: pick agent and profile, preview, confirm
+callrules install claude                    # preview
+callrules install claude -y                 # write; several agents: cursor,claude
+callrules install claude frontend-template -y   # with a profile (default: the lock's, else `default`)
+callrules status [--json]                   # managed files: ok / edited / missing
+callrules migrate -y                        # update what you have not edited (preview without -y)
+callrules uninstall -y                      # remove unedited managed files; edited paths stay (preview without -y)
+callrules doctor [profile] [--mcp]          # sources, profiles, tokens; with a project lock, also that project
+callrules profile list                      # profiles; `profile show <p>` = what one contains
+callrules --version
 ```
 
-Flow: `callrules -a <agent> --apply` → `status` / `migrate` while you use it → `uninstall` when the project no longer needs callrules. The first install only prints a preview until `--apply`.
+Flow: `callrules install <agent> [profile] -y` → `status` / `migrate -y` while you use it → `uninstall -y` when the project no longer needs callrules. Every command that writes previews first and writes only with `-y` (`--apply` works too).
+
+For AI agents and scripts: prompts appear only when stdin and stdout are a terminal and neither `CI` nor `--no-input` is set. Without a terminal, a missing agent or a typo exits with code 2 and prints ready-to-run commands or "did you mean". Exit codes: 0 ok, 1 a failed check, 2 invalid or missing input.
 
 <details>
 <summary>All options</summary>
 
 | Option | Meaning |
 |---|---|
-| `-a, --agents` | `cursor` (default), `claude`, `codex`, `gemini`, `antigravity`, `copilot`, `generic`, or `all`; comma-separated |
-| `-w, --with` | add optional skills/MCP: `test-quality`, `accessibility`, `ponytail`, `context7`, or your own |
+| `<agent,...>` | `cursor`, `claude`, `codex`, `gemini`, `antigravity`, `copilot`, `generic`, or `all`; comma-separated |
+| `[profile,...]` | `default`, `backend-template`, `frontend-template`, or your own (`callrules profile list`); several are united. Switching removes the old profile's unedited files |
+| `-C, --dir` | project folder (default: current) |
+| `-w, --with` | add any registered skill/MCP that the profile lacks: `test-quality`, `accessibility`, `ponytail`, `context7`, or your own |
 | `-x, --without` | drop skills/MCP, e.g. `-x design-taste-frontend,playwright` |
 | `--no-mcp` | no MCP config |
-| `--apply` | write. Required the first time; also applies `migrate` and `uninstall` |
-| `-n, --dry-run` | preview only; migrate also prints a short unified diff for text updates |
+| `-y, --yes` | write (`--apply` is the same). Without it: preview; `migrate` also prints a short unified diff for text updates |
+| `--no-input` | never prompt |
 | `-v, --verbose` | list every file |
 
-`-a`, `-w`, and `-x` are remembered in `.callrules.lock`; `-w none` / `-x none` clears them.
+Agents, profile, `-w`, and `-x` are remembered in `.callrules.lock`; `-w none` / `-x none` clears them. A lock from 0.3 (no profile) is read as `frontend-template`, which equals the 0.3 setup.
 
 </details>
 
@@ -161,34 +170,38 @@ Flow: `callrules -a <agent> --apply` → `status` / `migrate` while you use it �
 <summary>Copy a prebuilt kit instead (nothing to install in the project)</summary>
 
 ```bash
-callrules build                                        # once, after the sources change (ignores local.toml)
-callrules build --local                                # personal kits, includes local.toml
-cp -rLn ~/callrules/kits/claude/files/. .             # Linux/macOS
-robocopy "$HOME\callrules\kits\claude\files" . /E /XC /XN /XO     # Windows
+callrules kit build all                                # after the sources change: kits/<profile>/<agent>/ (ignores local/)
+callrules kit build claude frontend-template           # one combination; no agents = [defaults] agents
+callrules kit build all --local                        # personal kits: applies local/ and builds your own profiles
+callrules kit list
+cp -rLn ~/callrules/kits/default/claude/files/. .     # Linux/macOS
+robocopy "$HOME\callrules\kits\default\claude\files" . /E /XC /XN /XO     # Windows
 ```
 
-| | Copy a kit | `callrules -a <agent> --apply` |
+| | Copy a kit | `callrules install <agent> [profile] -y` |
 |---|---|---|
 | Existing files | kept | kept |
-| Existing MCP config | Paste by hand using the snippet in `kits/<agent>/README.md` | Merged per server |
+| Existing MCP config | Paste by hand using the snippet in `kits/<profile>/<agent>/README.md` | Merged per server |
 | Existing user-owned `AGENTS.md` | Add rules by hand | Kept as-is. Add rules by hand for agents that need it. |
-| Later updates | `callrules migrate . --apply` (the kit ships a lockfile) | `callrules migrate . --apply` |
-| Works on another machine | yes, zip `kits/<agent>/` | needs this repo |
+| Later updates | `callrules migrate -y` (the kit ships a lockfile) | `callrules migrate -y` |
+| Works on another machine | yes, zip `kits/<profile>/<agent>/` | needs this repo |
 
 </details>
 
 ## What you get
 
+Every profile inherits `default`. `frontend-template` adds the rows marked *frontend*; `backend-template` is an empty starting point for API and service projects.
+
 | Kind | Content | Loaded |
 |---|---|---|
 | Always-on rules | `00-main` (decide, execute, recover, coordinate, meta, output), `10-dynamic-access` (adaptive skills/MCP/CLI routing, limits) | every conversation |
-| Glob rules | `20-coding` (scope, smallest change, one test, validation), `30-frontend` (markup and styles, not plain `.ts`/`.js`) | when matching files are touched |
+| Glob rules | `20-coding` (scope, smallest change, one test, validation); *frontend*: `30-frontend` (markup and styles, not plain `.ts`/`.js`) | when matching files are touched |
 | Checkout only | `40-versioning` (when to bump `VERSION`, changelog, and tag) | not installed into other projects |
-| Skills | `find-skills`, `systematic-debugging`, `git-commit`, `antislop` (+ `-ui`, `-layoutmobile`, `-human`, `-copywriting`, `-pixel`), `design-taste-frontend`, `playwright-cli` | when the task matches the skill description |
-| MCP | `codebase-memory-mcp`, `playwright` | per project |
+| Skills | `find-skills`, `systematic-debugging`, `git-commit`; *frontend*: `antislop` (+ `-ui`, `-layoutmobile`, `-human`, `-copywriting`, `-pixel`), `design-taste-frontend`, `playwright-cli` | when the task matches the skill description |
+| MCP | `codebase-memory-mcp`; *frontend*: `playwright` | per project |
 | Index ignore | `.cbmignore`, `.graphifyignore` | by code indexers |
 
-Optional via `-w`: `test-quality`, `accessibility`, `ponytail`, `context7` (cloud).
+In no profile, available via `-w` or a profile's list: `test-quality`, `accessibility`, `ponytail`, `context7` (cloud).
 
 <details>
 <summary>Token budget per session</summary>
@@ -197,7 +210,7 @@ Measured with `callrules doctor` (chars/4, Cursor):
 
 | Session | Tokens |
 |---|---|
-| Question, planning | 1.97K |
+| Question, planning | 1.58K (`default`), 1.96K (`frontend-template`) |
 | Coding | 2.4K |
 | Small UI edit | 2.8K |
 | Debugging | 3.3K |
@@ -206,7 +219,7 @@ Measured with `callrules doctor` (chars/4, Cursor):
 | Landing page | 10.2K |
 | New screen (`antislop` + `antislop-ui`) | 24.4K |
 
-The first row is the Cursor always-on total from `callrules doctor` (chars/4, currently 1966). A setup that includes Codex, Gemini, or generic also inlines `20-coding` and `30-frontend` into `AGENTS.md`, so that block is larger than this row. Later rows add the skills read for that task and are estimates. Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may exceed that when read once per task; the rules forbid re-reading files and skills already in context.
+The first row is the Cursor always-on total per profile from `callrules doctor` (chars/4, currently 1582 and 1964). Later rows assume `frontend-template`. A setup that includes Codex, Gemini, or generic also inlines `20-coding` and `30-frontend` into `AGENTS.md`, so that block is larger than this row. Later rows add the skills read for that task and are estimates. Target: under 5K for normal sessions, at most 10K for one task. Heavy skills may exceed that when read once per task; the rules forbid re-reading files and skills already in context.
 
 </details>
 
@@ -237,25 +250,28 @@ The first row is the Cursor always-on total from `callrules doctor` (chars/4, cu
 | copilot | `AGENTS.md` + `.github/instructions/*.instructions.md` | `.agents/skills/` | `.vscode/mcp.json` (VS Code). Copilot CLI reads `~/.copilot` and is pasted by hand |
 | generic | `AGENTS.md` | `.agents/skills/` | - |
 
-With several agents, always-on rules live only in the `AGENTS.md` block, so nothing is read twice. Agents without glob rules (codex, gemini, generic) also get the glob-rule bodies in that block, so the always-read text is larger than the Cursor always-on number above. `40-versioning` is checkout-only and is not copied into other projects. Windsurf and opencode have no kit of their own: use `-a generic --apply` and check that the agent reads `.agents/skills`. Conventions and sources: [`docs/agents.md`](docs/agents.md).
+With several agents, always-on rules live only in the `AGENTS.md` block, so nothing is read twice. Agents without glob rules (codex, gemini, generic) also get the glob-rule bodies in that block, so the always-read text is larger than the Cursor always-on number above. `40-versioning` is checkout-only and is not copied into other projects. Windsurf and opencode have no kit of their own: use `callrules install generic -y` and check that the agent reads `.agents/skills`. Conventions and sources: [`docs/agents.md`](docs/agents.md).
 
 </details>
 
 ## Customize
 
-Everything personal goes in `local.toml` at the repo root (copy [`local.example.toml`](local.example.toml); it is gitignored). It overrides `manifest.toml` without editing it, so `git pull` never conflicts.
+Everything personal goes in `local/` at the repo root (gitignored), so `git pull` never conflicts. `local/config.toml` overrides `manifest.toml` per key; the CLI creates it on the first personal write.
 
 | Scope | How |
 |---|---|
-| One project | `-w` / `-x`, or edit the installed files (your edits are kept) |
-| Every project on this machine | `local.toml` |
-| Defaults for everyone | `manifest.toml` (contributors) |
+| One project | `-p` / `-w` / `-x`, or edit the installed files (your edits are kept) |
+| Every project on this machine | `local/config.toml` (settings, MCP definitions), `local/profiles/default/profile.toml` (add or drop items in every profile) |
+| Your own stack | `local/profiles/<name>/`: a profile of your own, or an overlay on a shared profile with the same name |
+| Defaults for everyone | `templates/` and `manifest.toml` (contributors; see [`templates/README.md`](templates/README.md)) |
+
+Upgrading from 0.3: run `callrules migrate -y` in the checkout. It moves `local.toml` to `local/config.toml` and its `[setup] *_add` / `*_drop` keys to `local/profiles/default/profile.toml`.
 
 <details>
 <summary><b>Your profile</b>: name, language, private paths</summary>
 
 ```toml
-# local.toml
+# local/config.toml
 [user]
 name = "Ndaru"                              # rules say "unless Ndaru asks" instead of "the user"
 language = "Indonesian"                     # default: the language the user writes in
@@ -267,19 +283,28 @@ Rules, local skills, and templates use `{{user}}`, `{{User}}`, `{{language}}`, `
 </details>
 
 <details>
-<summary><b>Skills</b>: add, drop, shorten</summary>
+<summary><b>Profiles</b>: add, drop, extend, shorten</summary>
 
 ```toml
-# local.toml
-[setup]
-skills_add = ["test-quality"]                                # also: rules_add, mcp_add
-skills_drop = ["design-taste-frontend", "antislop-pixel"]    # also: rules_drop, mcp_drop
+# local/profiles/default/profile.toml   (applies to every profile)
+skills = ["test-quality"]                                   # added; also: rules, mcp
+drop   = ["design-taste-frontend", "antislop-pixel"]        # removed from the result, any kind
 
+# local/profiles/web-shop/profile.toml  (your own profile)
+# label = "Web Shop"                    # optional; generated from the folder name
+extends = ["frontend-template"]         # default is always included
+mcp     = ["context7"]
+```
+
+```toml
+# local/config.toml
 [skills.design-taste-frontend]
 description = "Marketing websites only: landing and company pages."   # fewer tokens; vendor copy untouched
 ```
 
-`*_add` / `*_drop` follow upstream changes to the default lists; a full `skills = [...]` list replaces them. If a dropped skill is named in a rule, agents skip that step, and `callrules doctor` tells you which rule mentions it.
+- A profile is a folder: everything in its `rules/`, `skills/`, and `mcp/` is included, and `profile.toml` adds registered items by name. `drop` removes items from the final set; `00-main` and `10-dynamic-access` cannot be dropped.
+- A folder in `local/profiles/` named like a shared profile merges onto it. Any other name is your own profile: `callrules install claude web-shop -y`, or `callrules kit build all web-shop --local` for its kits.
+- If a dropped skill is named in a rule, agents skip that step, and `callrules doctor` tells you which rule mentions it. `doctor` also checks every profile: unknown names, `extends` cycles, and the 2K always-on budget.
 
 </details>
 
@@ -287,7 +312,7 @@ description = "Marketing websites only: landing and company pages."   # fewer to
 <summary><b>MCP servers</b>: change, add, remove</summary>
 
 ```toml
-# local.toml
+# local/config.toml
 [mcp.playwright]                       # change a built-in server (only the keys that change)
 args = ["-y", "@playwright/mcp@latest", "--browser", "chromium", "--headless", "--executable-path", "{browser}"]
 
@@ -301,26 +326,30 @@ args = []
 [mcp.docs-remote]                      # remote server; cloud = true makes doctor/install warn
 url = "https://example.com/mcp"
 cloud = true
-
-[setup]
-mcp_add = ["graphify"]                 # every project; or per project: callrules -a cursor -w graphify --apply
 ```
 
+Use a new server in every project with `mcp = ["graphify"]` in `local/profiles/default/profile.toml`, or per project with `callrules install cursor -w graphify -y`. `callrules mcp add graphify --command graphify-mcp --to default -y` writes both for you.
+
 - A command without `/` is looked up on `PATH` at install and written as a full path. `{browser}` becomes an installed Brave, Chrome, or Chromium; without one, Playwright uses its own Chromium.
-- Every server is tracked in `.callrules.lock`: `callrules migrate . --apply` updates servers you did not edit, removes dropped ones, and keeps your edits and your own servers.
-- `callrules doctor --mcp` starts each server and checks the `initialize` handshake.
+- Every server is tracked in `.callrules.lock`: `callrules migrate -y` updates servers you did not edit, removes dropped ones, and keeps your edits and your own servers.
+- `callrules mcp check [name]` (or `doctor --mcp`) starts each server and checks the `initialize` handshake. `callrules mcp list` shows where each server is defined and which profiles use it.
 
 </details>
 
 ## Add your own rules and skills
 
-Use `--local`: files go to `local/` (gitignored) and are registered in `local.toml`, so upstream files stay untouched.
+Use `--local`: files go to `local/` (gitignored) and are added to `local/profiles/default/profile.toml`, so every profile gets them and upstream files stay untouched.
 
 ```bash
-callrules new rule 90-my-style -d "My answer style" --always --local
-callrules new rule 55-gnome -d "When editing GNOME Shell extensions" -g '**/extension.js,**/prefs.js' --local
-callrules new skill my-release -d "Use when preparing a release of my apps." --local
-callrules build      # or, in a project: callrules migrate . --apply
+callrules rule new 90-my-style -d "My answer style" --always --local -y
+callrules rule new 55-gnome -d "When editing GNOME Shell extensions" -g '**/extension.js,**/prefs.js' --local -y
+callrules skill new my-release -d "Use when preparing a release of my apps." --local -y
+callrules migrate -y      # in each project; or: callrules kit build all --local
+
+callrules profile new web-shop -e frontend-template -y          # your own profile in local/profiles/
+callrules profile add web-shop ponytail,context7 -y             # kind (rule, skill, MCP) is inferred from the name
+callrules profile drop web-shop antislop-pixel -y
+callrules rule new 56-shop -d "Checkout code" -g '**/checkout/**' --local --to web-shop -y
 ```
 
 - **Your rules win.** They are not in the default precedence list, so they override the default rules on conflict, in every agent. Where rules are merged into `AGENTS.md`, yours get their own `User rules` section. This is also how you change the default style without editing `00-main`. For example, in a `--local` rule:
@@ -335,7 +364,7 @@ callrules build      # or, in a project: callrules migrate . --apply
 <details>
 <summary>Rule numbers and skill names</summary>
 
-Numbers order the files and show ownership; agents do not interpret them. Precedence comes from `00-main`: anything outside the default set (`00-main`, `10-dynamic-access`, `20-coding`, `30-frontend`, `40-versioning`, and the callrules block in `AGENTS.md`) wins on conflict. `40-versioning` is part of that set but is not installed into other projects.
+Numbers order the files and show ownership; agents do not interpret them. Precedence comes from `00-main`: anything outside the rules shipped in `templates/` (`00-main`, `10-dynamic-access`, `20-coding`, `30-frontend`, `40-versioning`, and the callrules block in `AGENTS.md`) wins on conflict. `40-versioning` is part of that set but is not installed into other projects.
 
 | Number | Purpose | Loaded |
 |---|---|---|
@@ -384,24 +413,27 @@ Design tokens belong in the files `DESIGN.md` names. Agents may add missing spac
 <summary>Contributing defaults and vendored skills to this repo</summary>
 
 ```bash
-callrules new rule 35-api -d "When editing API handlers" -g '**/api/**'    # 00-19 always, 20-49 glob
-callrules new skill release-notes -d "Use when writing release notes." [--optional]
-callrules new remove rule 35-api
-callrules new remove skill release-notes
+callrules rule new 35-api -d "When editing API handlers" -g '**/api/**' --to backend-template -y   # 00-19 always, 20-49 glob
+callrules skill new release-notes -d "Use when writing release notes." -y   # no --to: templates/default/ (every profile)
+callrules rule remove 35-api -y
+callrules skill remove release-notes -y
+callrules profile new go-api -e backend-template --global -y   # shared profile in templates/profiles/
 
+callrules vendor list
 callrules vendor add https://github.com/anthropics/skills                  # several skills: lists them
-callrules vendor add https://github.com/anthropics/skills -s frontend-design --pack anthropic-skills
-callrules vendor add https://github.com/owner/repo -s name --ref v1.2.0 --optional -n
-callrules vendor update -n           # which packs have a newer commit
-callrules vendor update [pack]       # update, then doctor + build
-callrules vendor remove demo         # pack or skill name: folder + manifest (+ [vendor] when empty)
+callrules vendor add https://github.com/anthropics/skills -s frontend-design --pack anthropic-skills --to frontend-template -y
+callrules vendor add https://github.com/owner/repo -s name --ref v1.2.0    # preview
+callrules vendor update              # which packs have a newer commit
+callrules vendor update [pack] -y    # update; then doctor and kit build
+callrules vendor remove demo -y      # pack or skill name: folder + manifest (+ [vendor] when empty)
+callrules mcp add docs --url https://example.com/mcp --cloud --global -y   # templates/extras/mcp/docs.toml
 ```
 
-- Without `--local`, `new` registers in `manifest.toml` and syncs the precedence list in `00-main`.
-- `vendor add` copies the skill folder and the upstream LICENSE to `skills/vendor/<pack>/`, records repo, commit, and license in `manifest.toml`, and never runs third-party installers. It warns about repos without a LICENSE and descriptions over 45 words.
+- Without `--to`, `rule new` and `skill new` write to `templates/default/` (every profile); with one profile, into that profile's folder; with several, into `templates/extras/` plus the name in each `profile.toml`. A shipped rule is added to the precedence list in `00-main`; a skill is registered in `manifest.toml` (`--local`: `local/config.toml`).
+- `vendor add` copies the skill folder and the upstream LICENSE to `templates/extras/skills/vendor/<pack>/` (a pack that already lives in a profile stays there), records repo, commit, and license in `manifest.toml`, and never runs third-party installers. A new pack is in no profile until you name its skills in a `profile.toml`. It warns about repos without a LICENSE and descriptions over 45 words.
 - `vendor update` copies each skill beside the old folder, then swaps; a failed copy leaves the pinned skill in place.
-- `vendor remove <pack|skill>` deletes the skill folder(s), drops `[skills.*]` and setup/optional list entries, and removes `[vendor.<pack>]` plus `skills/vendor/<pack>/` when the pack is empty.
-- MCP servers: `[mcp.<name>]` with `command`/`args` or `url`; at most 2 in `[setup]`; write `command` as a name and `{browser}` for the browser path.
+- `vendor remove <pack|skill>` deletes the skill folder(s), drops `[skills.*]` and the name from every `profile.toml`, and removes `[vendor.<pack>]` plus the pack folder when it is empty.
+- MCP servers: one file per server in `templates/{default,profiles/<p>,extras}/mcp/<name>.toml` with `command`/`args` or `url` (`local/config.toml` can still override with `[mcp.<name>]`); at most 2 per profile; write `command` as a name and `{browser}` for the browser path.
 - New agent: `AGENTS` in `bin/callruleslib/paths.py`, `plan()` in `install.py`, `AGENT_INFO` in `kits.py`, plus `docs/agents.md`.
 
 </details>
@@ -413,9 +445,9 @@ callrules vendor remove demo         # pack or skill name: folder + manifest (+ 
 - `migrate` replaces only files that still match what it installed (sha256 in `.callrules.lock`).
 - Generated files that are no longer used are removed only if unedited; edited ones are reported.
 - MCP config is merged per server; your servers, your edits, and the rest of the file are kept. Invalid JSON/TOML is left untouched.
-- An existing `AGENTS.md` without a callrules block is kept as-is. For agents that need these rules in `AGENTS.md`, copy the block from `kits/<agent>/files/AGENTS.md` after running `callrules build`.
-- Installing into `/`, `~`, or this repo is refused. Edit `rules/` here; do not reinstall callrules into this checkout (the live copy for your machine stays in other project folders).
-- The first install only previews. `--apply` writes. A later run in a project that already has `.callrules.lock` writes again.
+- An existing `AGENTS.md` without a callrules block is kept as-is. For agents that need these rules in `AGENTS.md`, copy the block from `kits/<profile>/<agent>/files/AGENTS.md` after running `callrules kit build`.
+- Installing into `/`, `~`, or this repo is refused. Edit `templates/` here; do not reinstall callrules into this checkout (the live copy for your machine stays in other project folders).
+- Every command that writes previews first; `-y` writes.
 - `uninstall` removes only unedited managed files and callrules MCP servers; edited paths stay, and `.callrules.lock` is deleted. Those leftovers are yours on the next install and are not overwritten.
 
 ## Reference
@@ -425,19 +457,17 @@ callrules vendor remove demo         # pack or skill name: folder + manifest (+ 
 
 ```
 callrules/
-├── manifest.toml          setup, [user] defaults, overlaps, vendor pins
-├── local.example.toml     template for your local.toml (gitignored)
-├── local/                 your own rules/ and skills/ (gitignored)
+├── manifest.toml          registries: skills, vendor pins, template files; [user] defaults, overlaps
+├── local/                 yours (gitignored): config.toml, rules/, skills/, profiles/
 ├── bin/callrules          entry point (Python 3.11+, standard library only)
-├── bin/callruleslib/      installer modules, one command area each
+├── bin/callruleslib/      engine (install, kits, doctor, manifest); commands/ = one module per CLI group
 ├── bin/callrules.cmd      Windows shim
-├── rules/                 00-main, 10-dynamic-access, 20-coding, 30-frontend; 40-versioning is checkout-only
-├── skills/local/          adapted skills (upstream license in each folder)
-├── skills/vendor/<pack>/  pinned third-party skills + LICENSE
-├── templates/indexignore  becomes .cbmignore and .graphifyignore
+├── templates/default/      inherited by every profile: rules (00, 10, 20, 40-versioning checkout-only), skills/local, mcp, files/indexignore
+├── templates/profiles/<p>/  one folder per profile: profile.toml + its own rules, skills, mcp (frontend-template: 30-frontend, anti-slop, taste-skill, playwright-cli, playwright MCP)
+├── templates/extras/       available but active in no profile: test-quality, accessibility, ponytail, context7 (use -w)
 ├── docs/agents.md         per-agent conventions and sources
 ├── tests/                 end-to-end tests
-└── kits/                  output of `callrules build` (gitignored)
+└── kits/                  output of `callrules kit build` (gitignored)
 ```
 
 </details>
@@ -461,7 +491,7 @@ callrules/
 
 ```bash
 callrules doctor                          # must print OK
-callrules build
+callrules kit build all
 python3 -m unittest discover -s tests     # end-to-end tests in temp folders
 ```
 

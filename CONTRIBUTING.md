@@ -4,9 +4,9 @@ Issues and pull requests are welcome. This repository is the source that `callru
 
 ## What to change
 
-- Default behavior lives in `rules/` and `manifest.toml`. Personal name, language, and private paths stay in `local.toml` (gitignored). See `local.example.toml`.
-- Do not edit `skills/vendor/` or `kits/`. Change a vendored skill with `callrules vendor update`. Rebuild kits with `callrules build`.
-- A new rule or skill in this repo goes through `callrules new`, not a hand-written manifest entry.
+- Default behavior lives in `templates/` and `manifest.toml`. Personal name, language, private paths, and profile changes stay in `local/` (gitignored): `local/config.toml` and `local/profiles/`. README lists the keys.
+- Do not edit any `templates/*/skills/vendor/` folder or `kits/`. Change a vendored skill with `callrules vendor update <pack> -y`. Rebuild kits with `callrules kit build all`.
+- A new rule, skill, profile, or MCP server in this repo goes through `callrules rule new`, `skill new`, `profile new --global`, or `mcp add --global` (each previews; `-y` writes), or by hand as `templates/README.md` describes.
 - `40-versioning` applies only to this checkout. Do not treat it as a rule for other projects.
 
 ## Pull requests
@@ -19,7 +19,7 @@ Before you open the request, from a checkout with Python 3.11+:
 
 ```bash
 callrules doctor
-callrules build
+callrules kit build all
 python3 -m unittest discover -s tests
 ```
 
@@ -27,4 +27,4 @@ python3 -m unittest discover -s tests
 
 ## Releases
 
-Version bumps follow `rules/40-versioning.mdc`. `VERSION` in `bin/callruleslib/paths.py`, the changelog heading, and the git tag stay in step. Tag from `master` after the pull request is merged.
+Version bumps follow `templates/default/rules/40-versioning.mdc`. `VERSION` in `bin/callruleslib/paths.py`, the changelog heading, and the git tag stay in step. Tag from `master` after the pull request is merged.
