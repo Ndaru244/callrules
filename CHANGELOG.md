@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-15
 
 - New: `skills/SKILL.md` and `skills/README.md` teach an AI agent to run callrules (copy as a skill or paste as a prompt). Not part of any profile.
 - New command line (breaking; the old commands print their replacement and exit 2):
