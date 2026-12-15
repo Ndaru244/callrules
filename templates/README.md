@@ -1,6 +1,6 @@
 # templates
 
-Every rule, skill, and MCP server that callrules installs lives here. Edit these files by hand or with the `callrules` commands; both give the same result. Run `./bin/callrules doctor` after any change.
+Every rule, skill, and MCP server callrules installs lives here. Edit by hand or with `callrules` commands (same result), then run `callrules doctor`.
 
 ## Layout
 
@@ -31,7 +31,7 @@ Where to put something:
 | one kind of project (frontend, a stack) | `profiles/<profile>/` |
 | nobody by default, opt-in | `extras/` |
 
-Store each item once. When a second profile needs it, reference it by name in that profile's `profile.toml` instead of copying it.
+Store each item once; a second profile names it in its `profile.toml` instead of copying it.
 
 ## How a profile is built
 
@@ -42,7 +42,7 @@ Store each item once. When a second profile needs it, reference it by name in th
 3. `profile.toml` adds registered items from other folders by name (`rules`, `skills`, `mcp`).
 4. `drop` removes items from the result; `00-main` and `10-dynamic-access` stay.
 
-`callrules profile show <profile>` shows the result; `callrules profile list` lists them. Personal changes go in `local/profiles/<name>/` (gitignored): the same layout, merged onto the shared profile with that name, or a profile of your own.
+`callrules profile show <profile>` shows the result. Personal changes go in `local/profiles/<name>/` (gitignored): same layout, merged onto the shared profile of that name, or a profile of your own.
 
 ## Add a rule
 
@@ -60,15 +60,15 @@ Store each item once. When a second profile needs it, reference it by name in th
    - One instruction per line.
    ```
 
-   Name it `NN-short-name`, one topic per file. Pick the number by folder (full table: "Rule numbers and skill names" in [`../README.md`](../README.md)):
+   Name it `NN-short-name`, one topic per file, under ~40 lines (long how-tos belong in a skill). Numbers order files and show ownership; agents do not interpret them. Pick by folder:
 
    | Folder | Numbers | Kind |
    |---|---|---|
-   | `default/` | 00-29, 40 | core, access, workflow; always-on or code-file glob |
-   | `profiles/<p>/` | 30-49 | domain rules with `globs`, e.g. `30-frontend`, `35-api` |
-   | none | 50+ | project-only: put it in that project or `local/`; `new rule` refuses it without `--local`, `doctor` warns |
+   | `default/` | 00-29, 40 | 00-09 core (language, output, precedence), 10-19 access (skills, MCP, limits), 20-29 workflow (code, validation) |
+   | `profiles/<p>/` | 30-49 | domain rules with `globs`: `30-frontend`, `35-api` |
+   | none | 50+ | one project or your own, e.g. 50-79 domain, 90-99 overrides: put it in that project or `local/`; `rule new` refuses it without `--local`, `doctor` warns |
 
-   Keep each number unique across all folders. Use `alwaysApply: true` without `globs` for an always-on rule.
+   Keep each number unique across all folders. Use `alwaysApply: true` without `globs` for an always-on rule; each always-on line costs tokens in every conversation.
 2. Add the name to the Precedence list in `default/rules/00-main.mdc`, so agents treat it as a shipped rule.
 
 The folder includes it in its profile. `callrules rule new NN-name -d "..." [-g 'glob,...'] [--to <profile>] -y` does both: no `--to` writes to `default/rules/`, one profile to its folder.
@@ -86,9 +86,23 @@ Own skill:
    when = "one-line summary for `callrules skill list`"
    ```
 
-The folder includes it in its profile. `callrules skill new <name> -d "Use when ..." [--to <profile,...>] -y` does both: no `--to` writes to `default/skills/local/`, one profile to its folder, several to `extras/skills/local/` plus the name in each `profile.toml`.
+The folder includes it in its profile. `callrules skill new <name> -d "Use when ..." [--to <profile,...>] -y` does both: no `--to` writes to `default/skills/local/`, one profile to its folder, several to `extras/skills/local/` plus the name in each `profile.toml`. The folder name equals `name` in the frontmatter; the `description` ("Use when ...", 40 words or fewer) decides when agents read it.
 
-Third-party skill: use `callrules vendor add <repo-url> -s <skill> [--to <profile,...>] -y`. It copies the skill and its LICENSE into `extras/skills/vendor/<pack>/`, pins the commit, and with `--to` names the skill in those `profile.toml` files. Move the pack folder into a profile with `git mv` and update its `path` in `manifest.toml` if it belongs there; `vendor update` and `vendor remove` find it in either place. Never edit files under a `vendor/` folder.
+Third-party skill:
+
+```bash
+callrules vendor list
+callrules vendor add <repo-url>                          # lists the skills in the repo
+callrules vendor add <repo-url> -s <skill> [--pack P] [--ref TAG] [--to <profile,...>] -y
+callrules vendor update [pack] -y                        # no pack: shows which have a newer commit
+callrules vendor remove <pack|skill> -y
+```
+
+- `add` copies the skill and its upstream LICENSE into `extras/skills/vendor/<pack>/`, records repo, commit, and license in `manifest.toml`, and never runs third-party installers. A new pack is in no profile until `--to` or a `profile.toml` names its skills. It warns about a missing LICENSE and descriptions over 45 words.
+- To keep a pack inside a profile, `git mv` the folder and update `path` in `manifest.toml`; `update` and `remove` find it in either place.
+- `update` copies each skill beside the old one, then swaps; a failed copy leaves the pinned skill. Run `doctor` and `kit build all` after.
+- `remove` deletes the folder(s), `[skills.*]`, and the name in every `profile.toml`, and `[vendor.<pack>]` when the pack is empty.
+- Never edit files under `vendor/`.
 
 ## Add an MCP server
 
@@ -106,9 +120,9 @@ Third-party skill: use `callrules vendor add <repo-url> -s <skill> [--to <profil
    cloud = true                     # doctor and install warn; stays off unless -w <name>
    ```
 
-The folder includes it in its profile; keep at most 2 servers per profile. A cloud server in a profile is skipped at install unless named in `-w`. `callrules mcp add <name> (--command CMD | --url URL) --global [--to <profile,...>] -y` writes `extras/mcp/<name>.toml`; `callrules mcp check <name>` tests it.
+The folder includes it in its profile; keep at most 2 servers per profile. A cloud server is skipped at install unless named in `-w`. `callrules mcp add <name> (--command CMD | --url URL) --global [--to <profile,...>] -y` writes `extras/mcp/<name>.toml`; `callrules mcp check <name>` tests it. Write `command` as a bare name and `{browser}` for the browser path.
 
-A server name must exist in only one folder. `[mcp.<name>]` in `local/config.toml` overrides a definition for your machine only.
+A server name must exist in only one folder. `[mcp.<name>]` in `local/config.toml` overrides it for your machine only.
 
 ## Add a profile
 
@@ -119,10 +133,23 @@ A server name must exist in only one folder. `[mcp.<name>]` in `local/config.tom
 
 `callrules profile new <name> [-e parent] --global -y` writes the skeleton; `profile add|drop <name> <item,...> --global -y` edits the lists.
 
+## Remove
+
+```bash
+callrules rule remove 35-api -y       # also removes the name from every profile.toml
+callrules skill remove release-notes -y
+callrules mcp remove docs --global -y
+callrules profile remove go-api --global -y   # refused while another profile extends it or it holds more than profile.toml
+```
+
+## New agent
+
+Add it to `AGENTS` in `bin/callruleslib/paths.py`, `plan()` in `bin/callruleslib/install.py`, and `AGENT_INFO` in `bin/callruleslib/kits.py`, then document it in `docs/agents.md`.
+
 ## Check
 
 ```bash
-./bin/callrules doctor                       # sources, duplicates, token budget
-python3 -m unittest discover -s tests        # generator tests
-./bin/callrules build                        # rebuild kits/
+callrules doctor                              # sources, duplicates, token budget; must print OK
+python3 -m unittest discover -s tests         # generator tests
+callrules kit build all                       # rebuild kits/
 ```

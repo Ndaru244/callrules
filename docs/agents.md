@@ -1,6 +1,6 @@
 # Per-agent conventions (verified against the official docs, 2026-12-09)
 
-Kits and `callrules install` follow this table. If an agent changes its conventions, update `AGENT_INFO` in `bin/callruleslib/kits.py` and `plan()` in `bin/callruleslib/install.py`, then run `callrules kit build all`.
+Kits and `callrules install` follow this table. If an agent changes its conventions, update `AGENT_INFO` in `bin/callruleslib/kits.py` and `plan()` in `bin/callruleslib/install.py`, then run `callrules kit build all`. New agent: see [templates/README.md](../templates/README.md#new-agent).
 
 | Agent | Instructions | Glob rules | Skills (project) | MCP (project) | MCP (global) |
 |---|---|---|---|---|---|
@@ -12,7 +12,32 @@ Kits and `callrules install` follow this table. If an agent changes its conventi
 | GitHub Copilot | `.github/copilot-instructions.md`, and `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` | `.github/instructions/*.instructions.md` + `applyTo:` | `.github/skills`, `.claude/skills`, or `.agents/skills` | `.vscode/mcp.json` → `servers` (VS Code) | user `mcp.json`; Copilot CLI: `~/.copilot` |
 | generic | `AGENTS.md` | - | `.agents/skills/` | - | - |
 
-Chosen for the kits: Codex/Gemini/Copilot/generic use `.agents/skills` (cross-agent standard, one copy), Claude uses `.claude/skills`. Windsurf and opencode have no kit of their own yet: both read `AGENTS.md`, so use the `generic` kit (check that your agent reads `.agents/skills`; if not, copy the skill folders to the location it uses).
+Chosen: Codex, Gemini, Copilot, and generic use `.agents/skills` (one shared copy); Claude uses `.claude/skills`. Windsurf and opencode read `AGENTS.md`: use `callrules install generic -y`, and if the agent does not read `.agents/skills`, copy the skill folders where it does.
+
+## Project-only rules and skills
+
+Put them in the project; callrules never touches files it did not install.
+
+| Agent | Project rule | Project skill |
+|---|---|---|
+| Cursor | `.cursor/rules/NN-name.mdc` | `.agents/skills/<name>/SKILL.md` |
+| Claude Code | `.claude/rules/NN-name.md` (`paths:` frontmatter) | `.claude/skills/<name>/SKILL.md` |
+| Copilot | `.github/instructions/NN-name.instructions.md` | `.agents/skills/<name>/SKILL.md` |
+| Antigravity | `.agents/rules/NN-name.md` | `.agents/skills/<name>/SKILL.md` |
+| Codex, Gemini, generic | a section in `AGENTS.md` outside the callrules block | `.agents/skills/<name>/SKILL.md` |
+
+```md
+---
+description: This project's design system
+globs: **/*.tsx,**/*.css
+alwaysApply: false
+---
+
+- Tokens live in `src/styles/tokens.css`; never hardcode colors or spacing.
+- Base components live in `src/components/ui/`; use them before creating new ones.
+```
+
+Design tokens belong in the files `DESIGN.md` names. Agents may add missing spacing, size, or state tokens there and ask before adding brand colors or fonts.
 
 ## Sources
 
