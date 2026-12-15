@@ -1,7 +1,7 @@
 kits/
 kits.tmp/
 local.toml
-local/
+/local/
 *.callrules-tmp
 __pycache__/
 
