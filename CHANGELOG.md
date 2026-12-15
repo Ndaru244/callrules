@@ -1,6 +1,52 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-15
+
+- New: `skills/SKILL.md` and `skills/README.md` teach an AI agent to run callrules (copy as a skill or paste as a prompt). Not part of any profile.
+- New command line (breaking; the old commands print their replacement and exit 2):
+  - Project commands at the top level, everything else as noun-verb groups: `profile`, `rule`, `skill`, `vendor`, `mcp`, `kit`. `--help` lists them.
+  - Every command that writes previews first and writes only with `-y` (`--apply` is accepted). `-C DIR` names the project.
+  - `callrules` alone, in a terminal, asks for agent and profile with arrow keys (numbered fallback), previews, and asks before writing. Without a terminal, or with `CI` or `--no-input`, nothing prompts: a missing agent or a typo exits with code 2 and prints ready-to-run commands or "did you mean". Exit code 1 means a failed check.
+  - New: `profile list|show|new|add|drop|remove` (`add` infers rule, skill, or MCP from the name; `local/profiles/` unless `--global`), `rule list`, `skill list`, `vendor list`, `mcp list|add|remove|check`, `kit list`, `--json` on `status` and every `list`/`show`, `--to <profile,...>` on `rule new`, `skill new`, `vendor add`, `mcp add`.
+  - `kit build [agent,...|all] [profile,...]` rebuilds only those kits and keeps the rest; without agents it builds the `[defaults]` agents. `vendor add/update/remove` no longer build kits.
+
+  | 0.3 | 0.4 |
+  |---|---|
+  | `callrules -a claude --apply` | `callrules install claude -y` |
+  | `callrules -a claude -p frontend-template --apply` | `callrules install claude frontend-template -y` |
+  | `callrules -a claude -w test-quality --apply` | `callrules install claude -w test-quality -y` |
+  | `callrules DIR -a claude --apply` | `callrules install claude -C DIR -y` |
+  | `callrules migrate DIR --apply` | `callrules migrate -C DIR -y` |
+  | `callrules migrate . -a claude -x X --apply` | `callrules install claude -x X -y` |
+  | `callrules uninstall DIR --apply` | `callrules uninstall -C DIR -y` |
+  | `callrules build [--local]` | `callrules kit build all [--local]` |
+  | `callrules list` | `callrules profile list`, `callrules profile show <profile>` |
+  | `callrules new rule NN-name -d ...` | `callrules rule new NN-name -d ... [--to profile] -y` |
+  | `callrules new skill name -d ... [--optional]` | `callrules skill new name -d ... [--to profile,...] -y` |
+  | `callrules new remove rule\|skill NAME` | `callrules rule remove NAME -y`, `callrules skill remove NAME -y` |
+  | `callrules vendor add ... [--optional] [-n]` | `callrules vendor add ... [--to profile] [-y]` |
+  | `callrules vendor update\|remove ... [-n] [--no-build]` | same verbs; preview by default, write with `-y` |
+  | `-n, --dry-run` | omit `-y` |
+- Profiles (breaking). 0.2.0 dropped profiles for one setup chosen at every install; profiles return as folders you define once, then install by name or copy as kits:
+  - `callrules install claude frontend-template -y`. The profile is stored in `.callrules.lock` (lock version 3), so later runs keep it; switching removes the old profile's unedited files.
+  - `default` now holds only the core (`00-main`, `10-dynamic-access`, `20-coding`, 3 skills, `codebase-memory-mcp`). `frontend-template` equals the 0.3 setup, and a lock from 0.3 is read as `frontend-template`, so `migrate` changes no files there.
+  - A profile is a folder in `templates/profiles/` or `local/profiles/`: its `rules/`, `skills/`, `mcp/` are included, and `profile.toml` adds items by name (`rules`, `skills`, `mcp`), removes them (`drop`), inherits (`extends`), and may set a `label`. `00-main` and `10-dynamic-access` cannot be dropped.
+  - A folder in `local/profiles/` named like a shared profile merges onto it; `local/profiles/default/` changes every profile.
+  - `callrules kit build` writes `kits/<profile>/<agent>/`; `--local` also builds your own profiles.
+  - `doctor` checks every profile (unknown names, `extends` cycles, a dropped core rule, unknown keys, the 2K always-on budget) and prints the token overhead per profile.
+  - A cloud MCP server in a profile is skipped at install unless named in `-w`.
+- `[setup]` and `[optional]` were removed from `manifest.toml`. Any registered skill or MCP server can be added to one project with `-w`.
+- Personal settings moved from `local.toml` to `local/config.toml`, and `local.example.toml` was removed (README lists the keys). `callrules migrate -y` in the checkout moves the file and turns `[setup] *_add` / `*_drop` into `local/profiles/default/profile.toml`. Until then `local.toml` is still read, and `doctor` reports the old keys.
+- `rule new` no longer edits `manifest.toml`: without `--to` the rule is in every profile because it is in `templates/default/rules/`. `rule new --local` and `skill new --local` add the name to `local/profiles/default/profile.toml`. New vendor packs are in no profile until named in a `profile.toml` (`--to`), and `vendor remove`, `rule remove`, `skill remove`, `mcp remove` remove the name from every `profile.toml`.
+- Sources moved under `templates/`, grouped by where they apply:
+  - `templates/default/`: inherited by every profile. Rules `00-main`, `10-dynamic-access`, `20-coding`, `40-versioning`; local skills; MCP `codebase-memory-mcp`; `files/indexignore`.
+  - `templates/profiles/frontend-template/`: rule `30-frontend`, vendor packs `anti-slop`, `taste-skill`, `playwright-cli`, MCP `playwright`.
+  - `templates/profiles/backend-template/`: an empty starting point for API and service projects.
+  - `templates/extras/`: available but not installed by default: `awesome-agent-skills`, `ponytail`, MCP `context7`.
+  Skill paths in `manifest.toml` follow; a local config that sets a skill `path` must be updated.
+- MCP server definitions moved from `[mcp.*]` in `manifest.toml` to one file per server in `templates/*/mcp/<name>.toml`. `[mcp.*]` in `local/config.toml` still overrides them.
+- `vendor add` puts new packs in `templates/extras/skills/vendor/`; `vendor update` and `remove` find a pack wherever it lives.
+- Rule `00-main` asks questions through the agent's question tool when it works, and falls back to numbered plain-text questions. Rules `00-main` and `10-dynamic-access` were shortened and now refer to each other instead of repeating.
 
 ## 0.3.0 — 2026-12-14
 

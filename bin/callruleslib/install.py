@@ -3,7 +3,8 @@ from pathlib import Path
 
 from callruleslib.manifest import default_rules, load_rule, manifest, render, resolve, skill_files, skill_md
 from callruleslib.mcp import MCP_FILES, mcp_entry, mcp_reconcile, toml_set
-from callruleslib.paths import AGENTS, AGENTS_DIR, BEGIN, END, LOCK, NO_GLOB, ROOT, die, find_begin, sha
+from callruleslib.ui import dump
+from callruleslib.paths import AGENTS, AGENTS_DIR, BEGIN, END, LEGACY_PROFILE, LOCK, NO_GLOB, ROOT, die, find_begin, sha
 
 
 def short_diff(path, old, new, limit=40):
@@ -113,7 +114,7 @@ def plan(m, sel, agents, target=None, kit=False):
         for r in cond:
             acts += native_glob_files(r, agents)
         if any(a in agents for a in NO_GLOB):
-            print("  ! codex/gemini/generic need AGENTS.md: run callrules build and copy the block from kits/<agent>/files/AGENTS.md in the source checkout")
+            print("  ! codex/gemini/generic need AGENTS.md: run `callrules kit build` and copy the block from kits/<profile>/<agent>/files/AGENTS.md in the source checkout")
     else:
         shipped = default_rules()
         parts = [r.body.strip() for r in always if r.name in shipped]
@@ -523,6 +524,13 @@ def read_lock(target):
     return None
 
 
+def lock_profile(lock):
+    """The profile a lock names; a lock from 0.3 or older had the setup of LEGACY_PROFILE."""
+    if not lock:
+        return None
+    return lock.get("profile") or LEGACY_PROFILE
+
+
 def check_target(target):
     t = target.resolve()
     if t in (Path("/"), Path.home().resolve()):
@@ -531,12 +539,17 @@ def check_target(target):
         die("refusing to install inside the callrules checkout (except kits/)")
 
 
-def run(target, agents, with_, no_mcp, mode, dry, write_lock=True, verbose=False, quiet=False, kit=False, without=()):
+def run(target, agents, with_, no_mcp, mode, dry, write_lock=True, verbose=False, quiet=False, kit=False, without=(), profile="default"):
     m = manifest()
     for a in agents:
         if a not in AGENTS:
             die(f"unknown agent: {a} (choose: {', '.join(AGENTS)})")
-    sel = resolve(m, with_, no_mcp, without)
+    sel = resolve(m, profile, with_, no_mcp, without)
+    skipped = [n for n in sel["mcp"] if m["mcp"][n].get("cloud") and n not in with_]
+    if skipped:
+        sel["mcp"] = [n for n in sel["mcp"] if n not in skipped]
+        if not quiet:
+            print(f"  ! cloud MCP {', '.join(skipped)} in the profile skipped; install it with -w {','.join(skipped)}")
     if len(sel["mcp"]) > 2:
         print(f"  ! warning: {len(sel['mcp'])} MCP (> 2)")
     for n in sel["mcp"]:
@@ -553,12 +566,12 @@ def run(target, agents, with_, no_mcp, mode, dry, write_lock=True, verbose=False
     acts = plan(m, sel, agents, target, kit=kit)
     log, stats, newf, orphans, diffs = apply(acts, target, mode, dry, old)
     if not quiet:
-        print(f"{'[dry-run] ' if dry else ''}{mode} -> {target}  agents={','.join(agents)}"
+        print(f"{'[preview] ' if dry else ''}{mode} -> {target}  profile={profile} agents={','.join(agents)}"
               f"{' with=' + ','.join(with_) if with_ else ''}{' without=' + ','.join(without) if without else ''}"
               f"{' mcp=off' if no_mcp else ''}")
         print_log(log, stats, verbose, diffs if dry else ())
     if write_lock and not dry:
-        lock = {"tool": "callrules", "version": 2, "setup": "all", "agents": agents, "with": list(with_),
+        lock = {"tool": "callrules", "version": 3, "profile": profile, "agents": agents, "with": list(with_),
                 "without": list(without), "no_mcp": no_mcp, "updated": datetime.datetime.now().isoformat(timespec="seconds"), "files": newf,
                 "orphans": orphans}
         (target / LOCK).write_text(encoding="utf-8", newline="\n", data=json.dumps(lock, indent=2) + "\n")
@@ -572,14 +585,14 @@ def uninstall(target, dry=True, verbose=False):
         die(f"folder not found: {target}")
     old = read_lock(target)
     if not old:
-        die("no .callrules.lock; nothing to uninstall (install with `callrules -a <agent> --apply` first)")
+        die("no .callrules.lock; nothing to uninstall (install with `callrules install <agent> [profile] -y` first)")
     log, stats, _, orphans, _ = apply([], target, "migrate", dry, old)
-    print(f"{'[dry-run] ' if dry else ''}uninstall -> {target}")
+    print(f"{'[preview] ' if dry else ''}uninstall -> {target}")
     print_log(log, stats, verbose)
     if orphans:
         print(f"  info: kept {len(orphans)} edited path(s); they are yours now")
     if dry:
-        print("  (dry-run) run again with --apply to apply")
+        print("  (preview) nothing written; run again with -y to write")
         return stats
     lock_path = target / LOCK
     if lock_path.exists():
@@ -588,43 +601,48 @@ def uninstall(target, dry=True, verbose=False):
     return stats
 
 
-def status(target):
-    print(f"\n== Project status {target}")
+def file_state(target, rel, info):
+    p = target / rel
+    if "link" in info:
+        if not os.path.lexists(p):
+            return "missing"
+        return "ok" if p.is_symlink() and os.readlink(p) == info["link"] else "edited"
+    if "block_sha" in info:
+        txt = p.read_text(encoding="utf-8", errors="replace") if p.is_file() else ""
+        i, j = find_begin(txt), txt.find(END)
+        if i < 0 or j < i:
+            return "missing" if not os.path.lexists(p) else "edited"
+        return "ok" if sha((txt[i:j + len(END)] + "\n").encode()) == info["block_sha"] else "edited"
+    if "mcp" in info:
+        return "ok" if p.exists() else "missing"
+    if not p.exists():
+        return "missing"
+    return "ok" if sha(p.read_bytes()) == info["sha"] else "edited"
+
+
+def status(target, as_json=False):
     lock = read_lock(target)
-    if not lock:
-        print("  no .callrules.lock (install with `callrules -a <agent> --apply`; existing files are treated as yours)")
+    if as_json:
+        if not lock:
+            dump({"project": str(target), "lock": False})
+            return
+        files = {rel: file_state(target, rel, info) for rel, info in lock["files"].items()}
+        dump({"project": str(target), "lock": True, "profile": lock_profile(lock), "agents": lock["agents"],
+              "with": lock.get("with", []), "without": lock.get("without", []), "updated": lock.get("updated"),
+              "summary": {s: sum(1 for v in files.values() if v == s) for s in ("ok", "edited", "missing")}, "files": files})
         return
-    old_p = lock.get("profiles")
-    note = f" (old lock: profile {'+'.join(old_p)}; now one setup -> callrules migrate to align)" if old_p else ""
-    print(f"  agents={','.join(lock['agents'])} updated={lock.get('updated')}{note}")
+    print(f"\n== Project status {target}")
+    if not lock:
+        print("  no .callrules.lock (install with `callrules install <agent> [profile] -y`; existing files are treated as yours)")
+        return
+    note = "" if lock.get("profile") else " (lock from 0.3, read as this profile; `callrules migrate -y` records it)"
+    print(f"  profile={lock_profile(lock)} agents={','.join(lock['agents'])} updated={lock.get('updated')}{note}")
     c = {"ok": 0, "edited": 0, "missing": 0}
     for rel, info in lock["files"].items():
-        p = target / rel
-        if "link" in info:
-            if not os.path.lexists(p):
-                st = "missing"
-            elif p.is_symlink() and os.readlink(p) == info["link"]:
-                st = "ok"
-            else:
-                st = "edited"
-        elif "block_sha" in info:
-            txt = p.read_text(encoding="utf-8", errors="replace") if p.is_file() else ""
-            i, j = find_begin(txt), txt.find(END)
-            if i < 0 or j < i:
-                st = "missing" if not os.path.lexists(p) else "edited"
-            else:
-                st = "ok" if sha((txt[i:j + len(END)] + "\n").encode()) == info["block_sha"] else "edited"
-        elif "mcp" in info:
-            st = "ok" if p.exists() else "missing"
-        elif not p.exists():
-            st = "missing"
-        else:
-            st = "ok" if sha(p.read_bytes()) == info["sha"] else "edited"
-            if info.get("user") and st == "edited":
-                print(f"  edited  {rel}  (differed from the source from the start, not managed)")
-                c[st] += 1
-                continue
+        st = file_state(target, rel, info)
         c[st] += 1
-        if st != "ok":
+        if st == "edited" and info.get("user"):
+            print(f"  edited  {rel}  (differed from the source from the start, not managed)")
+        elif st != "ok":
             print(f"  {st:7} {rel}")
     print(f"  summary: ok {c['ok']}, edited {c['edited']}, missing {c['missing']}")

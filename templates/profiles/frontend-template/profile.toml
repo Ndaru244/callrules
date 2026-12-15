@@ -1,0 +1,13 @@
+# Frontend template: web UI work (app UI, landing pages, browser checks).
+# Everything in templates/default/ is inherited; everything in this folder is included:
+#   rules/30-frontend.mdc
+#   skills/vendor/anti-slop: antislop, antislop-ui, antislop-layoutmobile, antislop-human, antislop-copywriting, antislop-pixel
+#   skills/vendor/taste-skill: design-taste-frontend
+#   skills/vendor/playwright-cli: playwright-cli
+#   mcp/playwright.toml
+# label = "Frontend Template"   # optional; generated from the folder name
+# extends = ["other-profile"]  # optional; default/ is always included
+rules  = []                     # extra rules from other folders (templates/*/rules/), by name
+skills = []                     # extra skills, e.g. "test-quality" from templates/extras/
+mcp    = []                     # extra MCP servers, e.g. "context7" from templates/extras/
+drop   = []                     # remove items inherited from default

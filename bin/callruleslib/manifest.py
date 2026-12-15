@@ -1,25 +1,147 @@
 import json, os, re, tomllib
 
-from callruleslib.paths import LOCAL, LOCAL_DIR, ROOT, deep_merge, die
+from callruleslib.paths import (DEFAULT_DIR, LOCAL_DIR, LOCAL_PROFILES, PROFILES_DIR, ROOT, deep_merge, die, local_config,
+                                source_dirs)
 
-# Public `build` sets this False so kits do not pick up this machine's local.toml.
+# Public `build` sets this False so kits do not pick up this machine's local config and profiles.
 merge_local = True
+
+
+def use_local():
+    return merge_local and os.environ.get("CALLRULES_MERGE_LOCAL") != "0"
+
+
+def local_profile_dirs():
+    return sorted(d for d in LOCAL_PROFILES.iterdir() if d.is_dir()) if use_local() and LOCAL_PROFILES.is_dir() else []
 
 
 def manifest():
     with open(ROOT / "manifest.toml", "rb") as f:
         m = tomllib.load(f)
-    use_local = merge_local and os.environ.get("CALLRULES_MERGE_LOCAL") != "0"
-    if use_local and LOCAL.exists():
-        with open(LOCAL, "rb") as f:
+    mcp = m.setdefault("mcp", {})
+    for f in (f for d in [*source_dirs(), *local_profile_dirs()] for f in sorted((d / "mcp").glob("*.toml"))):
+        if f.stem in mcp:
+            die(f"MCP server {f.stem} is defined twice (manifest.toml or another */mcp/ folder): {f.relative_to(ROOT)}")
+        with open(f, "rb") as fh:
+            mcp[f.stem] = tomllib.load(fh)
+    cfg = local_config()
+    if use_local() and cfg.exists():
+        with open(cfg, "rb") as f:
             deep_merge(m, tomllib.load(f))
     return m
 
 
 def default_rules():
-    """Rule names shipped by manifest.toml. Any other rule is the user's own and wins over them."""
-    with open(ROOT / "manifest.toml", "rb") as f:
-        return set(tomllib.load(f)["setup"]["rules"])
+    """Rule names shipped in templates/. Any other rule is the user's own and wins over them."""
+    return {f.stem for d in source_dirs() for f in (d / "rules").glob("*.mdc")}
+
+
+CORE = ("00-main", "10-dynamic-access")
+PROFILE_KEYS = {"label", "extends", "rules", "skills", "mcp", "drop"}
+WORDS = {"api": "API", "ui": "UI", "js": "JS", "ts": "TS", "dotnet": ".NET", "nextjs": "Next.js", "nodejs": "Node.js",
+         "reactjs": "React", "vuejs": "Vue", "php": "PHP", "mcp": "MCP", "ios": "iOS"}
+
+
+def read_profile(d):
+    f = d / "profile.toml"
+    if not f.exists():
+        return {}
+    try:
+        with open(f, "rb") as fh:
+            return tomllib.load(fh)
+    except tomllib.TOMLDecodeError as e:
+        die(f"{f.relative_to(ROOT)}: {e}")
+
+
+def profiles():
+    """name -> folders, shared first, then the personal overlay. `default` is templates/default/."""
+    out = {"default": [DEFAULT_DIR]}
+    for d in sorted(PROFILES_DIR.iterdir()) if PROFILES_DIR.is_dir() else []:
+        if d.is_dir():
+            out.setdefault(d.name, []).append(d)
+    for d in local_profile_dirs():
+        out.setdefault(d.name, []).append(d)
+    return out
+
+
+def personal(dirs):
+    """True for a profile that exists only in local/profiles/."""
+    return dirs[0].parent == LOCAL_PROFILES
+
+
+def label(name, dirs):
+    given = next((read_profile(d)["label"] for d in reversed(dirs) if read_profile(d).get("label")), None)
+    return given or " ".join(WORDS.get(w, w.capitalize()) for w in name.split("-"))
+
+
+def resolve_profile(m, name, allp=None):
+    """default first, then `extends` depth-first, then the profile itself; each with its personal overlay.
+    A folder contributes its rules/*.mdc, registered skills under skills/, and mcp/*.toml; profile.toml adds by
+    name; `drop` removes from the final set. -> (sel, errs)."""
+    allp = allp or profiles()
+    errs, order, stack = [], [], []
+
+    def visit(n):
+        if n in order:
+            return
+        if n in stack:
+            errs.append(f"profile {name}: extends cycle {' -> '.join(stack + [n])}")
+            return
+        if n not in allp:
+            errs.append(f"profile {stack[-1] if stack else name}: unknown profile {n} in extends")
+            return
+        stack.append(n)
+        for d in allp[n]:
+            for p in read_profile(d).get("extends", []):
+                visit(p)
+        stack.pop()
+        order.append(n)
+
+    visit("default")
+    visit(name)
+    sel = {"rules": [], "skills": [], "mcp": [], "files": list(m.get("files", {})), "chain": order}
+    drops = []
+
+    def add(kind, x):
+        if x not in sel[kind]:
+            sel[kind].append(x)
+    for n in order:
+        for d in allp[n]:
+            data = read_profile(d)
+            for k in sorted(set(data) - PROFILE_KEYS):
+                errs.append(f"{(d / 'profile.toml').relative_to(ROOT)}: unknown key {k}")
+            for f in sorted((d / "rules").glob("*.mdc")):
+                add("rules", f.stem)
+            for k, c in m["skills"].items():
+                if (ROOT / c["path"]).is_relative_to(d / "skills"):
+                    add("skills", k)
+            for f in sorted((d / "mcp").glob("*.toml")):
+                add("mcp", f.stem)
+            for kind in ("rules", "skills", "mcp"):
+                for x in data.get(kind, []):
+                    add(kind, x)
+            drops += data.get("drop", [])
+    for x in drops:
+        if x in CORE:
+            errs.append(f"profile {name}: {x} cannot be dropped")
+            continue
+        for kind in ("rules", "skills", "mcp"):
+            if x in sel[kind]:
+                sel[kind].remove(x)
+    sel["rules"].sort()
+    for r in CORE:
+        if r not in sel["rules"]:
+            errs.append(f"profile {name}: core rule {r} missing (templates/default/rules/{r}.mdc)")
+    for r in sel["rules"]:
+        if not rule_path(r).exists():
+            errs.append(f"profile {name}: rule {r} not found")
+    for s in sel["skills"]:
+        if s not in m["skills"]:
+            errs.append(f"profile {name}: skill {s} is not registered")
+    for x in sel["mcp"]:
+        if x not in m["mcp"]:
+            errs.append(f"profile {name}: MCP server {x} is not defined")
+    return sel, errs
 
 
 def parse_fm(text):
@@ -63,10 +185,10 @@ def render(text, m=None):
 
 
 def rule_path(name):
-    """rules/<name>.mdc, or the user's own local/rules/<name>.mdc."""
-    p = ROOT / "rules" / f"{name}.mdc"
-    q = LOCAL_DIR / "rules" / f"{name}.mdc"
-    return q if not p.exists() and q.exists() else p
+    """templates/{default,profiles/*,extras}/rules/<name>.mdc, else the user's own local/rules/ or local/profiles/*/rules/."""
+    dirs = [*source_dirs(), LOCAL_DIR, *local_profile_dirs()]
+    return next((d / "rules" / f"{name}.mdc" for d in dirs if (d / "rules" / f"{name}.mdc").exists()),
+                source_dirs()[0] / "rules" / f"{name}.mdc")
 
 
 def load_rule(name, m=None):
@@ -76,13 +198,23 @@ def load_rule(name, m=None):
     return Rule(name, render(p.read_text(encoding="utf-8"), m))
 
 
-def resolve(m, with_=(), no_mcp=False, without=()):
-    """One setup for all: [setup] (manifest + local.toml, incl. <kind>_add/_drop) + --with - --without."""
-    s = m["setup"]
-    sel = {k: list(s.get(k, [])) for k in ("rules", "skills", "mcp", "files")}
-    for k in ("rules", "skills", "mcp"):
-        sel[k] += [x for x in s.get(f"{k}_add", []) if x not in sel[k]]
-        sel[k] = [x for x in sel[k] if x not in s.get(f"{k}_drop", [])]
+def resolve(m, profile="default", with_=(), no_mcp=False, without=()):
+    """One or more profiles (comma-separated, united; see resolve_profile) + --with - --without."""
+    from callruleslib.ui import unknown
+    allp = profiles()
+    sel = None
+    for p in profile.split(","):
+        if p not in allp:
+            unknown("profile", p, list(allp))
+        one, errs = resolve_profile(m, p, allp)
+        if errs:
+            die("profile errors (see `callrules doctor`):\n  " + "\n  ".join(errs))
+        if sel is None:
+            sel = one
+            continue
+        for k in ("rules", "skills", "mcp", "files", "chain"):
+            sel[k] += [x for x in one[k] if x not in sel[k]]
+    sel["rules"].sort()
     for w in with_:
         if w in m["skills"]:
             if w not in sel["skills"]:

@@ -1,9 +1,11 @@
 import json, os, re, shutil, subprocess, tempfile, time
 
 from callruleslib.install import status
-from callruleslib.manifest import Rule, fm_description, load_rule, manifest, parse_fm, resolve, rule_path, skill_md
+from callruleslib.manifest import (Rule, default_rules, fm_description, load_rule, manifest, parse_fm, profiles, resolve_profile,
+                                   rule_path, skill_md, use_local)
 from callruleslib.mcp import find_browser, mcp_entry
-from callruleslib.paths import LOCAL, LOCAL_DIR, ROOT, TODO_MARK, VERSION
+from callruleslib.paths import (AGENTS, LEGACY_LOCAL, LOCAL, LOCAL_DIR, ROOT, RULES_DIR, TEMPLATES, TODO_MARK, VERSION, local_config,
+                                source_dirs)
 
 TOOLS = [
     ("rg", ["rg"], "package ripgrep (apt/dnf/pacman/brew), winget BurntSushi.ripgrep.MSVC"),
@@ -25,12 +27,22 @@ def tok(n):
     return round(n / 4)
 
 
+BUDGET = 2000
+
+
+def always_on(m, sel):
+    """-> (rules, always-on rule chars, skill metadata chars) for a resolved profile, as Cursor loads it."""
+    rules = [load_rule(r, m) for r in sel["rules"] if rule_path(r).exists()]
+    meta = sum(len(s) + len(fm_description(skill_md(m["skills"][s], ROOT / m["skills"][s]["path"]))) for s in sel["skills"] if s in m["skills"])
+    return rules, sum(len(r.text) for r in rules if r.always), meta
+
+
 def check_sources(m):
     """Validate sources -> (errs, warns, infos, sel). Used by doctor, build, new, vendor."""
     errs, warns = [], []
     # skills
     names = {}
-    for base in (ROOT / "skills" / "local", ROOT / "skills" / "vendor", LOCAL_DIR / "skills"):
+    for base in (*(d / "skills" / k for d in source_dirs() for k in ("local", "vendor")), LOCAL_DIR / "skills"):
         for sk in base.rglob("SKILL.md") if base.is_dir() else []:
             fm, _, _ = parse_fm(sk.read_text(encoding="utf-8", errors="replace"))
             n = fm.get("name", "").strip("'\"")
@@ -60,14 +72,45 @@ def check_sources(m):
         v = cfg.get("vendor")
         if v and v not in m.get("vendor", {}):
             errs.append(f"skill {key}: vendor '{v}' not recorded (repo+commit)")
+    # profiles
+    allp = profiles()
+    resolved = {}
+    for name in allp:
+        if name in AGENTS or not re.match(r"^[a-z0-9][a-z0-9-]*$", name):
+            errs.append(f"profile {name}: name must be lowercase with hyphens and not an agent name")
+        sel, perr = resolve_profile(m, name, allp)
+        errs += perr
+        if perr:
+            continue
+        resolved[name] = sel
+        _, al, meta = always_on(m, sel)
+        if tok(al + meta) > BUDGET:
+            warns.append(f"profile {name}: always-on {tok(al + meta)} tokens (> {BUDGET})")
+        if len(sel["mcp"]) > 2:
+            warns.append(f"profile {name}: {len(sel['mcp'])} MCP (> 2)")
+        for x in sel["mcp"]:
+            if m["mcp"][x].get("cloud"):
+                warns.append(f"profile {name}: cloud MCP {x}")
+        for o in m.get("overlap", []):
+            if o.get("kind") == "conflict" and all(s in sel["skills"] for s in o["skills"]):
+                warns.append(f"profile {name}: {' + '.join(o['skills'])} together ({o['note']})")
+    if "setup" in m or "optional" in m:
+        errs.append(f"{local_config().relative_to(ROOT)}: [setup]/[optional] are no longer read; run `callrules migrate -y` "
+                    "in the checkout to move them to local/profiles/default/profile.toml")
     # rules
-    used_rules = set(resolve(m)["rules"])
-    for f in sorted((ROOT / "rules").glob("*")) + sorted((LOCAL_DIR / "rules").glob("*")):
+    used_rules = {r for sel in resolved.values() for r in sel["rules"]}
+    shipped = [f for d in source_dirs() for f in sorted((d / "rules").glob("*"))]
+    seen = {}
+    for f in shipped:
+        if f.name in seen:
+            errs.append(f"duplicate rule {f.name}: {seen[f.name].relative_to(ROOT)}, {f.relative_to(ROOT)}")
+        seen.setdefault(f.name, f)
+    for f in shipped + sorted((LOCAL_DIR / "rules").glob("*")):
         own = f.parent == LOCAL_DIR / "rules"
         if f.suffix != ".mdc":
             warns.append(f"rule {f.name}: not .mdc (ignored)")
             continue
-        if own and (ROOT / "rules" / f.name).exists():
+        if own and f.name in seen:
             warns.append(f"rule local/rules/{f.name}: same name as a default rule, so it is ignored; rename it")
         r = Rule(f.stem, f.read_text(encoding="utf-8"))
         if not re.match(r"^\d\d-[a-z0-9-]+$", r.name):
@@ -81,69 +124,60 @@ def check_sources(m):
             warns.append(f"rule {f.name}: alwaysApply in range 30-49 (should be glob)")
         if not r.always and not r.globs:
             warns.append(f"rule {f.name}: neither always nor globs (manual only)")
-        if f.stem not in used_rules:
-            warns.append(f"rule {f.name}: not listed in [setup] rules")
+        if own and f.stem not in used_rules and use_local():
+            warns.append(f"rule local/rules/{f.name}: in no profile; add it to `rules` in local/profiles/default/profile.toml")
         if num >= 50 and not own:
             warns.append(f"rule {f.name}: numbers 50+ are project-specific; put it in the project, not in the callrules checkout")
         if TODO_MARK in r.text:
             warns.append(f"rule {f.name}: still contains placeholder `{TODO_MARK}`")
-    for sk in [*(ROOT / "skills" / "local").glob("*/SKILL.md"), *(LOCAL_DIR / "skills").glob("*/SKILL.md")]:
+    for sk in [*(f for d in source_dirs() for f in (d / "skills" / "local").glob("*/SKILL.md")), *(LOCAL_DIR / "skills").glob("*/SKILL.md")]:
         if TODO_MARK in sk.read_text(encoding="utf-8", errors="replace"):
             warns.append(f"skill {sk.parent.name}: still contains placeholder `{TODO_MARK}`")
-    s = m["setup"]
-    for r in used_rules:
-        if not rule_path(r).exists():
-            errs.append(f"setup: rule {r} not found")
-    main = ROOT / "rules" / "00-main.mdc"
+    main = RULES_DIR / "00-main.mdc"
     if main.exists():
         txt = main.read_text(encoding="utf-8")
-        for r in s.get("rules", []):
-            if r != "00-main" and r not in txt and rule_path(r).parent == ROOT / "rules":
+        for r in sorted(default_rules()):
+            if r != "00-main" and r not in txt:
                 warns.append(f"rule {r} is not listed in the 00-main Precedence (agents will treat it as a project rule)")
-    for k in s.get("skills", []):
-        if k not in m["skills"]:
-            errs.append(f"setup: skill {k} not in the manifest")
-    for x in s.get("mcp", []):
-        if x not in m["mcp"]:
-            errs.append(f"setup: mcp {x} not found")
-    sel0 = resolve(m)
-    if len(sel0["mcp"]) > 2:
-        warns.append(f"setup: {len(sel0['mcp'])} MCP (> 2)")
-    for x in sel0["mcp"]:
-        if m["mcp"][x].get("cloud"):
-            warns.append(f"setup: MCP cloud {x}")
     for o in m.get("overlap", []):
         for s in o["skills"]:
-            if s not in m["skills"] and s not in m["mcp"] and s != "playwright":
+            if s not in m["skills"] and s not in m["mcp"]:
                 errs.append(f"overlap: '{s}' unknown")
-        if o.get("kind") == "conflict" and all(s in resolve(m)["skills"] for s in o["skills"]):
-            warns.append(f"setup: {' + '.join(o['skills'])} together ({o['note']})")
     infos = []
-    if LOCAL.exists():
-        infos.append(f"local.toml active (overrides manifest.toml): {LOCAL}")
+    if use_local() and local_config().exists():
+        infos.append(f"local config active (overrides manifest.toml): {local_config()}")
+    if use_local() and LEGACY_LOCAL.exists():
+        infos.append(f"{LEGACY_LOCAL.name} is the 0.3 location: `callrules migrate -y` in the checkout moves it to local/config.toml"
+                     if not LOCAL.exists() else f"{LEGACY_LOCAL.name} is ignored because local/config.toml exists; delete it")
     known = set(m["skills"]) | set(m["mcp"])
-    picked = set(sel0["skills"]) | set(sel0["mcp"])
-    for r in sel0["rules"]:
-        if not rule_path(r).exists():
-            continue
-        text = load_rule(r, m).text
-        for ph in sorted(set(re.findall(r"\{\{[A-Za-z_]+\}\}", text))):
-            warns.append(f"rule {r}: unknown placeholder {ph}")
-        missing = sorted({n for n in re.findall(r"`([a-z0-9-]+)`", text) if n in known and n not in picked})
-        if missing:
-            infos.append(f"rule {r} mentions {', '.join(missing)} which is not installed (agents skip that step)")
+    for name, sel in resolved.items():
+        picked = set(sel["skills"]) | set(sel["mcp"])
+        for r in sel["rules"]:
+            text = load_rule(r, m).text
+            for ph in sorted(set(re.findall(r"\{\{[A-Za-z_]+\}\}", text))):
+                warns.append(f"rule {r}: unknown placeholder {ph}")
+            missing = sorted({n for n in re.findall(r"`([a-z0-9-]+)`", text) if n in known and n not in picked})
+            if missing:
+                infos.append(f"profile {name}: rule {r} mentions {', '.join(missing)} which is not installed (agents skip that step)")
+    warns = list(dict.fromkeys(warns))
     stamp = ROOT / "kits" / "README.md"
     if stamp.exists():
-        srcs = [ROOT / "manifest.toml", LOCAL, ROOT / "bin" / "callrules", ROOT / "bin" / "callruleslib", *(ROOT / d for d in ("rules", "skills", "templates"))]
+        srcs = [ROOT / "manifest.toml", LOCAL, LEGACY_LOCAL, ROOT / "bin" / "callrules", ROOT / "bin" / "callruleslib", TEMPLATES]
         newest = max((f.stat().st_mtime for s in srcs if s.exists() for f in ([s] if s.is_file() else s.rglob("*")) if f.is_file() and "__pycache__" not in f.parts), default=0)
         if newest > stamp.stat().st_mtime:
-            infos.append("kits/ is older than the sources -> callrules build")
-    return errs, warns, infos, sel0
+            infos.append("kits/ is older than the sources -> callrules kit build")
+    return errs, warns, infos, resolved
 
 
-def doctor(target=None, check_mcp=False):
+def doctor(target=None, check_mcp=False, profile=None):
     m = manifest()
-    errs, warns, infos, _ = check_sources(m)
+    errs, warns, infos, resolved = check_sources(m)
+    if profile:
+        allp = profiles()
+        if profile not in allp:
+            from callruleslib.ui import unknown
+            unknown("profile", profile, list(allp))
+        resolved = {profile: resolved[profile]} if profile in resolved else {}
     print(f"== Sources {ROOT}")
     for e in errs:
         print("  ERROR " + e)
@@ -159,19 +193,13 @@ def doctor(target=None, check_mcp=False):
         for o in notes:
             print(f"    {' + '.join(o['skills'])}: {o['note']}")
     # token overhead
-    print("\n== Always-on token overhead (rough, chars/4; Cursor)")
-    sel = resolve(m)
-    rules = [load_rule(r) for r in sel["rules"] if rule_path(r).exists()]
-    al = sum(len(r.text) for r in rules if r.always)
-    meta = 0
-    for s in sel["skills"]:
-        meta += len(s) + len(fm_description(skill_md(m["skills"][s], ROOT / m["skills"][s]["path"])))
-    print(f"  rules always-on : {tok(al):>6}")
-    print(f"  skill metadata  : {tok(meta):>6}")
-    print(f"  total always-on : {tok(al + meta):>6}")
-    for r in rules:
-        if not r.always:
-            print(f"  + {r.name} ({len(r.globs)} glob patterns) only when files match: +{tok(len(r.text))}")
+    print(f"\n== Always-on token overhead per profile (rough, chars/4; Cursor; budget {BUDGET})")
+    for name, sel in resolved.items():
+        rules, al, meta = always_on(m, sel)
+        print(f"  {name:20} rules {tok(al):>5} + skill metadata {tok(meta):>4} = {tok(al + meta):>5}")
+        for r in rules:
+            if not r.always:
+                print(f"    + {r.name} ({len(r.globs)} glob patterns) only when files match: +{tok(len(r.text))}")
     # tools
     print("\n== CLI tools")
     missing = []
@@ -187,7 +215,8 @@ def doctor(target=None, check_mcp=False):
             missing.append((name, how))
             print(f"  missing {name:20} -> {how}")
     print("\n== MCP (after resolve; --mcp = start + initialize test)")
-    for n in sel["mcp"]:
+    servers = list(dict.fromkeys(x for sel in resolved.values() for x in sel["mcp"]))
+    for n in servers:
         cfg = m["mcp"][n]
         if "url" in cfg:
             print(f"  url     {n:20} {cfg['url']}")
@@ -197,7 +226,7 @@ def doctor(target=None, check_mcp=False):
         print(f"  {'ok' if ok else 'missing':7} {n:20} {e['command']} {' '.join(e['args'])}")
         if check_mcp and ok:
             print(f"          handshake: {mcp_handshake(e)}")
-    if any("{browser}" in x for n in sel["mcp"] for x in m["mcp"][n].get("args", [])):
+    if any("{browser}" in x for n in servers for x in m["mcp"][n].get("args", [])):
         print(f"  browser {'':20} {find_browser() or 'none -> Playwright Chromium (npx playwright install chromium)'}")
     if target is not None:
         status(target)

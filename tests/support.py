@@ -4,7 +4,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CLI = ROOT / "bin" / "callrules"
-FAST = ["-x", "design-taste-frontend"]
+FE = ["frontend-template"]  # the 0.3 setup; a positional profile after the agent
+FAST = [*FE, "-x", "design-taste-frontend"]
 
 
 def sha(p):
@@ -20,13 +21,11 @@ class Base(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.t, ignore_errors=True)
 
-    def cr(self, *args, cwd=None, ok=True):
-        """Run the CLI. A first install writes only with --apply; tests opt in."""
+    def cr(self, *args, cwd=None, ok=True, write=True):
+        """Run the CLI. `install` writes only with -y; tests opt in unless write=False."""
         args = list(args)
-        subs = {"migrate", "update", "uninstall", "build", "doctor", "list", "status", "new", "vendor", "help", "-h", "--help"}
-        installing = not args or args[0] not in subs
-        if installing and "--apply" not in args and "-n" not in args and "--dry-run" not in args:
-            args.append("--apply")
+        if write and args and args[0] == "install" and "-y" not in args:
+            args.append("-y")
         env = dict(os.environ, AGENTRULES_HOME=str(self.home))
         r = subprocess.run([sys.executable, str(CLI), *args], cwd=cwd or self.t, env=env,
                            capture_output=True, text=True, timeout=120)
@@ -39,18 +38,17 @@ class Base(unittest.TestCase):
 
 
 class Scratch(Base):
-    """Scratch AGENTRULES_HOME: copies of rules/manifest/templates, skills/local copied, vendor packs symlinked."""
+    """Scratch AGENTRULES_HOME: copies of manifest and templates/, vendor packs symlinked."""
 
     def setUp(self):
         super().setUp()
         self.home = Path(tempfile.mkdtemp(prefix="callrules-home-"))
-        for d in ("rules", "templates"):
-            shutil.copytree(ROOT / d, self.home / d)
+        shutil.copytree(ROOT / "templates", self.home / "templates",
+                        ignore=lambda d, names: names if Path(d).name == "vendor" else [])
+        for vendor in (ROOT / "templates").glob("**/skills/vendor"):
+            for pack in vendor.iterdir():
+                os.symlink(pack, self.home / pack.relative_to(ROOT))
         shutil.copy(ROOT / "manifest.toml", self.home)
-        shutil.copytree(ROOT / "skills/local", self.home / "skills/local")
-        (self.home / "skills/vendor").mkdir()
-        for pack in (ROOT / "skills/vendor").iterdir():
-            os.symlink(pack, self.home / "skills/vendor" / pack.name)
         shutil.copytree(ROOT / "bin", self.home / "bin")
 
     def tearDown(self):

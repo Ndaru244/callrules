@@ -60,7 +60,7 @@ jobs:
         run: python bin/callrules doctor
       - name: Build kits
         if: steps.docs.outputs.only != 'true'
-        run: python bin/callrules build
+        run: python bin/callrules kit build all
       - name: Tests
         if: steps.docs.outputs.only != 'true'
         run: python -m unittest discover -s tests -v
@@ -81,7 +81,7 @@ jobs:
       - name: Doctor
         run: python bin/callrules doctor
       - name: Build kits
-        run: python bin/callrules build
+        run: python bin/callrules kit build all
       - name: Tests
         run: python -m unittest discover -s tests -v
 
@@ -133,11 +133,11 @@ jobs:
       - name: Install into temp projects
         if: steps.docs.outputs.only != 'true'
         run: |
-          python bin/callrules install "$RUNNER_TEMP/p1" -a claude --apply
-          python bin/callrules install "$RUNNER_TEMP/p2" -a cursor,claude --apply
-          python bin/callrules install "$RUNNER_TEMP/p2" -a cursor,claude --apply | grep "summary: ok"
-          python bin/callrules migrate "$RUNNER_TEMP/p2" --apply
-          python bin/callrules uninstall "$RUNNER_TEMP/p1" --apply
+          python bin/callrules install claude -C "$RUNNER_TEMP/p1" -y
+          python bin/callrules install cursor,claude frontend-template -C "$RUNNER_TEMP/p2" -y
+          python bin/callrules install -C "$RUNNER_TEMP/p2" -y | grep "summary: ok"
+          python bin/callrules migrate -C "$RUNNER_TEMP/p2" -y
+          python bin/callrules uninstall -C "$RUNNER_TEMP/p1" -y
       - name: Uninstall and vendor remove
         if: steps.docs.outputs.only != 'true'
         run: |
@@ -145,8 +145,8 @@ jobs:
           python -m unittest discover -s tests -v -k vendor_remove
       - name: Build kits
         if: steps.docs.outputs.only != 'true'
-        run: python bin/callrules build
+        run: python bin/callrules kit build all
       - name: Windows shim
         if: steps.docs.outputs.only != 'true'
         shell: cmd
-        run: bin\callrules.cmd list
+        run: bin\callrules.cmd profile list
