@@ -1,0 +1,3 @@
+# `{browser}` = installed Brave/Chrome/Chromium; none -> the flag is dropped (Playwright uses its own Chromium).
+command = "npx"
+args = ["-y", "@playwright/mcp@latest", "--browser", "chromium", "--executable-path", "{browser}"]

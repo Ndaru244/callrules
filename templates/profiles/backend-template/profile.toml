@@ -1,0 +1,12 @@
+# Backend template: APIs, services, databases, jobs.
+# Everything in templates/default/ is inherited. Put this profile's own items in this folder:
+#   rules/NN-name.mdc            e.g. 35-api with globs for handlers, routes, migrations
+#   skills/local/<name>/ or skills/vendor/<pack>/
+#   mcp/<name>.toml              e.g. a database server
+# No backend-specific rule or skill ships yet, so this profile equals default until you add one.
+# label = "Backend Template"    # optional; generated from the folder name
+# extends = ["other-profile"]  # optional; default/ is always included
+rules  = []                     # extra rules from other folders (templates/*/rules/), by name
+skills = []                     # extra skills, e.g. "test-quality" from templates/extras/ (TypeScript focus)
+mcp    = []                     # extra MCP servers from templates/*/mcp/
+drop   = []                     # remove items inherited from default
