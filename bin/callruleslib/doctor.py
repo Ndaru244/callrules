@@ -167,8 +167,30 @@ def check_sources(m):
         srcs = [ROOT / "manifest.toml", LOCAL, LEGACY_LOCAL, ROOT / "bin" / "callrules", ROOT / "bin" / "callruleslib", TEMPLATES]
         newest = max((f.stat().st_mtime for s in srcs if s.exists() for f in ([s] if s.is_file() else s.rglob("*")) if f.is_file() and "__pycache__" not in f.parts), default=0)
         if newest > stamp.stat().st_mtime:
-            infos.append("kits/ is older than the sources -> callrules kit build")
+            infos.append("kits/ is older than the sources -> callrules kit build all -y")
     return errs, warns, infos, resolved
+
+
+def newest_tag(ls_remote):
+    """Highest vX.Y.Z in `git ls-remote --tags` output, as a tuple, or None."""
+    tags = [tuple(map(int, m.groups())) for m in re.finditer(r"refs/tags/v(\d+)\.(\d+)\.(\d+)$", ls_remote, re.M)]
+    return max(tags, default=None)
+
+
+def update_notice():
+    """Checkout newer than VERSION on its git remote -> one line; else None. Only in a terminal; any git failure is silent
+    (no .git, no remote, offline). Read-only: `git ls-remote` does not touch the checkout."""
+    from callruleslib.ui import interactive
+    if not interactive() or not (ROOT / ".git").exists():
+        return None
+    try:
+        r = subprocess.run(["git", "-C", str(ROOT), "ls-remote", "--tags", "--refs", "origin"], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    top = newest_tag(r.stdout) if r.returncode == 0 else None
+    if top and top > tuple(map(int, VERSION.split("."))):
+        return f"callrules {'.'.join(map(str, top))} is available (installed {VERSION}): `git -C {ROOT} pull`, then `callrules migrate -y` in each project"
+    return None
 
 
 def doctor(target=None, check_mcp=False, profile=None):
@@ -187,8 +209,9 @@ def doctor(target=None, check_mcp=False, profile=None):
         print("  warn  " + w)
     if not errs and not warns:
         print("  OK")
-    for i in infos:
-        print("  info  " + i)
+    for i in [*infos, update_notice()]:
+        if i:
+            print("  info  " + i)
     notes = [o for o in m.get("overlap", []) if o.get("kind") == "note"]
     if notes:
         print("  overlaps already resolved:")
