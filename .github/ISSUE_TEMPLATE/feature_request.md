@@ -1,16 +1,16 @@
 ---
 name: Feature request
-about: A change to the default rules, skills, MCP, or installer
+about: A change to default rules, skills, MCP, or the installer
 title: ""
 labels: enhancement
 ---
 
-## What you need
+## Need
 
-Who it is for (you, or someone installing this setup into their own projects):
+Affected: own setup, or defaults for everyone.
 
-What should `callrules` do:
+Requested behavior:
 
-## What you tried
+## Already tried
 
-The command or `local.toml` keys you already used (`-w`, `-x`, `skills_drop`, `--local`):
+Commands or options used (`-w`, `-x`, `--local`, `local/config.toml` keys):
