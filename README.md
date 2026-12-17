@@ -100,7 +100,7 @@ callrules install claude frontend-template -y  # profile (default: lock's, else 
 callrules status [--json]                       # managed files: ok / edited / missing
 callrules migrate -y                            # update unedited files
 callrules uninstall -y                          # remove unedited managed files
-callrules doctor [profile] [--mcp]              # sources, profiles, tokens, tools
+callrules doctor [profile] [--mcp]              # sources, profiles, tokens, tools, newer release
 callrules profile list | show <profile>
 ```
 
@@ -131,9 +131,9 @@ Agents, profile, `-w`, `-x` are stored in `.callrules.lock`. `-w none` or `-x no
 <summary>Prebuilt kits</summary>
 
 ```bash
-callrules kit build all                         # kits/<profile>/<agent>/ (ignores local/)
-callrules kit build claude frontend-template    # one combination; no agents = [defaults] agents
-callrules kit build all --local                 # applies local/ and own profiles
+callrules kit build all -y                      # kits/<profile>/<agent>/ (ignores local/)
+callrules kit build claude frontend-template -y # one combination; no agents = [defaults] agents
+callrules kit build all --local -y              # applies local/ and own profiles
 callrules kit list
 cp -rLn ~/callrules/kits/default/claude/files/. .                          # Linux/macOS
 robocopy "$HOME\callrules\kits\default\claude\files" . /E /XC /XN /XO      # Windows
@@ -290,7 +290,7 @@ cloud = true
 callrules rule new 90-my-style -d "My answer style" --always --local -y
 callrules rule new 55-gnome -d "When editing GNOME Shell extensions" -g '**/extension.js,**/prefs.js' --local -y
 callrules skill new my-release -d "Use when preparing a release of my apps." --local -y
-callrules migrate -y      # per project; or: callrules kit build all --local
+callrules migrate -y      # per project; or: callrules kit build all --local -y
 
 callrules profile new web-shop -e frontend-template -y
 callrules profile add web-shop ponytail,context7 -y        # kind inferred from the name

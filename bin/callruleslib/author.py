@@ -109,14 +109,14 @@ def sync_precedence():
         edit_text(main, lambda t: re.sub(r"(any rule other than )[^;]+;", lambda mm: mm.group(1) + ", ".join(rules) + ";", t, count=1))
 
 
-def finish(note="write the content, then `callrules doctor` and `callrules kit build`"):
+def finish(note="write the content, then `callrules doctor` and `callrules kit build all -y`"):
     errs, warns, _, _ = check_sources(manifest())
     for e in errs:
         print("  ERROR " + e)
     for w in warns:
         print("  warn  " + w)
     if errs:
-        die("fix the errors above, then `callrules kit build`")
+        die("fix the errors above, then `callrules kit build all -y`")
     print(f"  next: {note}")
 
 

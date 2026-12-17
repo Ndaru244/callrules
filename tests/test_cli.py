@@ -87,11 +87,17 @@ class Cli(Scratch):
         self.assertIn("anti-slop", packs)
         self.assertEqual(json.loads(self.home_cr("kit", "list", "--json").stdout), [])
 
+    def test_kit_build_previews_without_yes(self):
+        out = self.home_cr("kit", "build", "claude", "backend-template").stdout
+        self.assertIn("kits/backend-template/claude", out)
+        self.assertIn("(preview) nothing written", out)
+        self.assertEqual(json.loads(self.home_cr("kit", "list", "--json").stdout), [])
+
     def test_kit_build_one_combination(self):
-        self.home_cr("kit", "build", "claude", "backend-template")
+        self.home_cr("kit", "build", "claude", "backend-template", "-y")
         rows = json.loads(self.home_cr("kit", "list", "--json").stdout)
         self.assertEqual([(r["profile"], r["agent"]) for r in rows], [("backend-template", "claude")])
-        self.home_cr("kit", "build", "default")
+        self.home_cr("kit", "build", "default", "-y")
         self.assertEqual(len(json.loads(self.home_cr("kit", "list", "--json").stdout)), 2)
 
     def test_numbered_prompt_and_wizard_pick(self):

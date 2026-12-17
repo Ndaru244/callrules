@@ -11,8 +11,13 @@
 - Cursor output moved to `bin/callruleslib/cursor.py`. Agents that take a comma-separated glob string (Cursor, Antigravity, Copilot) get braces expanded. Claude receives braces unchanged in `paths:`.
 - `AGENTS.md` rules are headings named after the rule: `# 00-main: ...`, `# 20-coding (conditional): ...` with the globs listed. Reason: the Precedence list in `00-main` names rules, and rules in `AGENTS.md` had no names. Cost: +297 characters (about +75 tokens).
 
+### New
+
+- `doctor` in a terminal runs `git ls-remote --tags origin` (3 s timeout) and prints an `info` line when a newer `vX.Y.Z` tag exists, with the `git pull` and `migrate -y` commands. Skipped without a terminal, in CI, or when the checkout has no `.git` or no remote. Nothing is fetched or written.
+
 ### Fixed
 
+- `kit build` previews and writes only with `-y`, like every other writing command. Scripts and CI that ran `callrules kit build all` need `-y`.
 - `AGENTS.md`: `User rules` is a top-level heading and each own rule a second-level heading. It was nested under the last default rule.
 - Kit MCP files hold bare commands and no machine paths (no `/home/...`, no `--executable-path`). `callrules install` still writes full paths because GUI agents can have a different `PATH`.
 - Copilot kit notes: the Copilot harness and CLI read MCP from `~/.copilot/mcp-config.json`. `.vscode/mcp.json` remains the project file for the deprecated Local harness (removal February 2027).

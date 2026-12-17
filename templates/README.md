@@ -119,7 +119,7 @@ callrules vendor remove <pack|skill> -y
 
 - `add` copies the skill and upstream LICENSE to `extras/skills/vendor/<pack>/`, records repo, commit, license in `manifest.toml`, and runs no third-party installer. A new pack is in no profile until `--to` or a `profile.toml` names its skills. Warns on a missing LICENSE and descriptions over 45 words.
 - To keep a pack inside a profile: `git mv` the folder and update `path` in `manifest.toml`.
-- `update` copies each skill beside the old one, then swaps. A failed copy keeps the pinned skill. Run `doctor` and `kit build all` after.
+- `update` copies each skill beside the old one, then swaps. A failed copy keeps the pinned skill. Run `doctor` and `kit build all -y` after.
 - `remove` deletes the folders, `[skills.*]`, the name in every `profile.toml`, and `[vendor.<pack>]` when the pack is empty.
 - Never edit files under `vendor/`.
 
@@ -171,5 +171,5 @@ Add it to `AGENTS` in `bin/callruleslib/paths.py`, `plan()` in `bin/callruleslib
 ```bash
 callrules doctor                              # sources, duplicates, token budget; must print OK
 python3 -m unittest discover -s tests         # generator tests
-callrules kit build all                       # rebuild kits/
+callrules kit build all -y                    # rebuild kits/
 ```

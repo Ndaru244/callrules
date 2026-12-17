@@ -163,19 +163,19 @@ def kit_readme(m, agent, kitdir, profile, title):
     (kitdir / "README.md").write_text(encoding="utf-8", newline="\n", data="\n".join(L) + "\n")
 
 
-def build(merge_local=False, agents=None, names=None):
+def build(merge_local=False, agents=None, names=None, write=True):
     """Render kits/<profile>/<agent>/ for the given agents x profiles (default: all of both); other kits stay.
     merge_local=True also applies local/ (config, overlays, personal profiles)."""
     import callruleslib.manifest as mf
     prev = mf.merge_local
     mf.merge_local = merge_local
     try:
-        return _build(agents or list(AGENTS), names)
+        return _build(agents or list(AGENTS), names, write)
     finally:
         mf.merge_local = prev
 
 
-def _build(agents, names):
+def _build(agents, names, write=True):
     m = manifest()
     errs = check_sources(m)[0]
     if errs:
@@ -186,6 +186,12 @@ def _build(agents, names):
         if p not in allp:
             unknown("profile", p, list(allp))
     final = ROOT / "kits"
+    if not write:
+        print(f"build -> {final}  ({len(names)} profile x {len(agents)} agent)")
+        for p in names:
+            for a in agents:
+                print(f"  {'~' if (final / p / a).exists() else '+'} kits/{p}/{a}")
+        return
     tmp = ROOT / "kits.tmp"
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -253,6 +259,6 @@ def kit_list(as_json=False):
     if as_json:
         return dump(rows)
     if not rows:
-        print("no kits yet: callrules kit build")
+        print("no kits yet: callrules kit build all -y")
     for r in rows:
         print(f"  {r['profile']:20} {r['agent']:12} {mb(r['size']):>9}  {r['path']}/")

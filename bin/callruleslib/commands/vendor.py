@@ -9,7 +9,7 @@ from callruleslib.commands.profile import rel, used_by
 from callruleslib.manifest import fm_description, manifest, personal, profiles
 from callruleslib.paths import EXTRAS_DIR, ROOT, die, vendor_pack_dir
 
-NEXT = "`callrules doctor`, then `callrules kit build`"
+NEXT = "`callrules doctor`, then `callrules kit build all -y`"
 
 
 def register(sub, common):

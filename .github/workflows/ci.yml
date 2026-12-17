@@ -60,7 +60,7 @@ jobs:
         run: python bin/callrules doctor
       - name: Build kits
         if: steps.docs.outputs.only != 'true'
-        run: python bin/callrules kit build all
+        run: python bin/callrules kit build all -y
       - name: Tests
         if: steps.docs.outputs.only != 'true'
         run: python -m unittest discover -s tests -v
@@ -81,7 +81,7 @@ jobs:
       - name: Doctor
         run: python bin/callrules doctor
       - name: Build kits
-        run: python bin/callrules kit build all
+        run: python bin/callrules kit build all -y
       - name: Tests
         run: python -m unittest discover -s tests -v
 
@@ -145,7 +145,7 @@ jobs:
           python -m unittest discover -s tests -v -k vendor_remove
       - name: Build kits
         if: steps.docs.outputs.only != 'true'
-        run: python bin/callrules kit build all
+        run: python bin/callrules kit build all -y
       - name: Windows shim
         if: steps.docs.outputs.only != 'true'
         shell: cmd

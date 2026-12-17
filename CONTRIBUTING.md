@@ -20,7 +20,7 @@ Before opening a pull request (Python 3.11+):
 
 ```bash
 callrules doctor                          # must print OK
-callrules kit build all
+callrules kit build all -y
 python3 -m unittest discover -s tests     # end-to-end tests in temp folders
 ```
 

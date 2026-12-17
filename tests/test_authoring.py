@@ -184,5 +184,5 @@ class Authoring(Scratch):
 
     def test_build_refuses_broken_sources(self):
         (self.home / "templates/default/rules/00-main.md").unlink()
-        r = self.cr("kit", "build", "all", cwd=self.home, ok=False)
+        r = self.cr("kit", "build", "all", "-y", cwd=self.home, ok=False)
         self.assertIn("build aborted", r.stderr)

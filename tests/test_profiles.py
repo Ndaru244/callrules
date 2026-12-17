@@ -75,7 +75,7 @@ class Profiles(Scratch):
         self.assertIn("context7", servers())
 
     def test_build_writes_one_kit_per_profile(self):
-        self.cr("kit", "build", "all", cwd=self.home)
+        self.cr("kit", "build", "all", "-y", cwd=self.home)
         for p in ("default", "backend-template", "frontend-template"):
             self.assertEqual(json.loads((self.home / f"kits/{p}/claude/files/.callrules.lock").read_text(encoding="utf-8"))["profile"], p)
         self.assertIn("install cursor frontend-template -y", (self.home / "kits/frontend-template/cursor/README.md").read_text(encoding="utf-8"))

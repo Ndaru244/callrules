@@ -11,7 +11,7 @@ Sources (this checkout):
   callrules skill list | new <name> -d "Use when ..." [--local] [--to p,...] | remove <name>
   callrules vendor list | add <repo> [-s skill,... | --all] [--pack P] [--ref R] [--to p,...] | update [pack ...] | remove <pack|skill> ...
   callrules mcp list | add <name> (--command CMD [--args "a b"] | --url URL) [--cloud] [--to p,...] | remove <name> | check [name]
-  callrules kit build [agent,...|all] [profile,...] [--local] | kit list
+  callrules kit build [agent,...|all] [profile,...] [--local] [-y] | kit list
 
 Writing commands preview first and write only with -y (--apply works too). `profile`/`mcp` write to local/ unless --global.
 Agents: cursor, claude, codex, gemini, antigravity, copilot, generic, all. Exit codes: 0 ok, 1 failed check, 2 invalid or missing input.
