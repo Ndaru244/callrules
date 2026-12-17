@@ -7,7 +7,7 @@ from callruleslib.paths import AGENTS
 
 def register(sub, common):
     g = sub.add_parser("kit", help="build and list ready-to-copy kits").add_subparsers(dest="verb", required=True, metavar="VERB")
-    p = g.add_parser("build", parents=[common], help="write kits/<profile>/<agent>/ (other kits stay)")
+    p = g.add_parser("build", parents=[common], help="build kits/<profile>/<agent>/ (other kits stay); writes with -y")
     p.add_argument("agents", nargs="?", help="agents, comma-separated, or all (default: [defaults] agents)")
     p.add_argument("profiles", nargs="?", help="profiles, comma-separated (default: every profile)")
     p.add_argument("--local", action="store_true", help="apply local/ (config, overlays) and build your own profiles too")
@@ -26,5 +26,6 @@ def run_build(a):
         agents = parse_agents(agents)
     else:
         agents = list(manifest().get("defaults", {}).get("agents") or ["cursor"])
-    build(merge_local=a.local, agents=agents, names=ui.split(names) or None)
+    build(merge_local=a.local, agents=agents, names=ui.split(names) or None, write=a.yes)
+    ui.preview(a.yes)
     return 0

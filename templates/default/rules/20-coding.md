@@ -1,7 +1,8 @@
 ---
 description: When reading or editing code files
-globs: **/*.ts,**/*.tsx,**/*.js,**/*.jsx,**/*.mjs,**/*.cjs,**/*.vue,**/*.svelte,**/*.astro,**/*.html,**/*.css,**/*.scss,**/*.php,**/*.dart,**/*.py,**/*.go,**/*.rs,**/*.java,**/*.kt,**/*.swift,**/*.rb,**/*.c,**/*.h,**/*.cpp,**/*.cs,**/*.sh
-alwaysApply: false
+scope: glob
+globs:
+  - "**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte,astro,html,css,scss,php,dart,py,go,rs,java,kt,swift,rb,c,h,cpp,cs,sh}"
 ---
 
 # Change

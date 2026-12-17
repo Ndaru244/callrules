@@ -1,7 +1,8 @@
 import datetime, difflib, json, os, re, shutil, stat, tomllib
 from pathlib import Path
 
-from callruleslib.manifest import default_rules, load_rule, manifest, render, resolve, skill_files, skill_md
+from callruleslib.cursor import cursor_rule
+from callruleslib.manifest import default_rules, expand_braces, load_rule, manifest, render, resolve, skill_files, skill_md
 from callruleslib.mcp import MCP_FILES, mcp_entry, mcp_reconcile, toml_set
 from callruleslib.ui import dump
 from callruleslib.paths import AGENTS, AGENTS_DIR, BEGIN, END, LEGACY_PROFILE, LOCK, NO_GLOB, ROOT, die, find_begin, sha
@@ -28,8 +29,9 @@ def in_project(target, rel):
     return (target / path).parent.resolve().is_relative_to(target.resolve())
 
 
-def cursor_rule(r):
-    return dict(path=f".cursor/rules/{r.name}.mdc", kind="file", data=r.text.encode(), src=f"rule:{r.name}")
+def flat_globs(r):
+    """Globs for agents that take one comma-separated string: braces are expanded so their commas do not split a pattern."""
+    return [g for x in r.globs for g in expand_braces(x)]
 
 
 def native_glob_files(r, agents):
@@ -42,10 +44,10 @@ def native_glob_files(r, agents):
         fm = "---\npaths:\n" + "".join(f'  - "{g}"\n' for g in r.globs) + "---\n\n"
         acts.append(dict(path=f".claude/rules/{r.name}.md", kind="file", data=(fm + r.body).encode(), src=f"rule:{r.name}"))
     if "antigravity" in agents:
-        fm = f'---\ntrigger: glob\ndescription: "{desc}"\nglobs: "{", ".join(r.globs)}"\n---\n\n'
+        fm = f'---\ntrigger: glob\ndescription: "{desc}"\nglobs: "{", ".join(flat_globs(r))}"\n---\n\n'
         acts.append(dict(path=f".agents/rules/{r.name}.md", kind="file", data=(fm + r.body).encode(), src=f"rule:{r.name}"))
     if "copilot" in agents:
-        fm = f'---\napplyTo: "{",".join(r.globs)}"\n---\n\n'
+        fm = f'---\napplyTo: "{",".join(flat_globs(r))}"\n---\n\n'
         acts.append(dict(path=f".github/instructions/{r.name}.instructions.md", kind="file", data=(fm + r.body).encode(), src=f"rule:{r.name}"))
     return acts
 
@@ -79,10 +81,10 @@ def demote(body, levels):
 
 def user_section(rules):
     """The user's own rules inside AGENTS.md, set apart and named so they are not read as defaults."""
-    parts = ["## User rules\n\nThese win over every rule above where they conflict."]
+    parts = ["# User rules\n\nThese win over every rule above where they conflict."]
     for r in rules:
         when = "" if r.always else "Only for files matching " + ", ".join(f"`{g}`" for g in r.globs) + ".\n\n"
-        parts.append(f"### {r.name}: {r.fm.get('description', r.name)}\n\n{when}{demote(r.body.strip(), 3)}")
+        parts.append(f"## {r.name}: {r.fm.get('description', r.name)}\n\n{when}{demote(r.body.strip(), 2)}")
     return "\n\n".join(parts)
 
 
@@ -117,10 +119,13 @@ def plan(m, sel, agents, target=None, kit=False):
             print("  ! codex/gemini/generic need AGENTS.md: run `callrules kit build` and copy the block from kits/<profile>/<agent>/files/AGENTS.md in the source checkout")
     else:
         shipped = default_rules()
-        parts = [r.body.strip() for r in always if r.name in shipped]
+        # one file, so each rule keeps its name as a heading: the Precedence list in 00-main names them
+        parts = [f"# {r.name}: {r.fm.get('description', r.name)}\n\n" + demote(r.body.strip(), 1) for r in always if r.name in shipped]
         if cond_in_agents_md:
             for r in [x for x in cond if x.name in shipped]:
-                parts.append(f"## Conditional: {r.fm.get('description', r.name)}\n\n" + re.sub(r"^# ", "### ", r.body.strip(), flags=re.M))
+                only = ", ".join(f"`{g}`" for g in r.globs)
+                parts.append(f"# {r.name} (conditional): {r.fm.get('description', r.name)}\n\nOnly for files matching {only}.\n\n"
+                             + demote(r.body.strip(), 1))
         own = [r for r in (always + cond if cond_in_agents_md else always) if r.name not in shipped]
         if own:
             parts.append(user_section(own))
@@ -160,7 +165,7 @@ def plan(m, sel, agents, target=None, kit=False):
     for a in agents:
         if a not in MCP_FILES and a != "codex":
             continue
-        servers = {n: mcp_entry(m["mcp"][n], a) for n in sel["mcp"]}
+        servers = {n: mcp_entry(m["mcp"][n], a, portable=kit) for n in sel["mcp"]}
         if a in MCP_FILES:
             f, key = MCP_FILES[a]
             acts.append(dict(path=f, kind="mcp", fmt="json", key=key, src="mcp", servers=servers))

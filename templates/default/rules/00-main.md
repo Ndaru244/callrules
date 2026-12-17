@@ -1,6 +1,6 @@
 ---
 description: Universal behavior and output standards
-alwaysApply: true
+scope: always
 ---
 
 # Persona

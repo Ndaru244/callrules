@@ -29,11 +29,11 @@ class Extend(Scratch):
         for agent in ("claude", "codex", "gemini", "antigravity", "copilot", "generic"):
             with self.subTest(agent=agent):
                 text = (self.install(agent) / "AGENTS.md").read_text(encoding="utf-8")
-                defaults, _, own = text.partition("\n## User rules\n")
+                defaults, _, own = text.partition("\n# User rules\n")
                 self.assertIn("# Precedence", defaults)
                 self.assertNotIn("Long answers marker", defaults)
-                self.assertIn("### 90-style: Long answers", own)
-                self.assertIn("#### Mine", own)
+                self.assertIn("## 90-style: Long answers", own)
+                self.assertIn("### Mine", own)
                 if agent in ("codex", "gemini", "generic"):
                     self.assertIn("Only for files matching `**/api/**`", own)
                 else:
@@ -46,7 +46,7 @@ class Extend(Scratch):
         self.assertFalse((project / "AGENTS.md").exists())
 
     def test_no_user_section_without_user_rules(self):
-        self.assertNotIn("\n## User rules\n", (self.install("codex") / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertNotIn("\n# User rules\n", (self.install("codex") / "AGENTS.md").read_text(encoding="utf-8"))
 
     def test_project_skill_with_the_same_name_gets_no_files(self):
         for agent, base in (("cursor", ".agents"), ("claude", ".claude"), ("codex", ".agents")):
@@ -95,7 +95,7 @@ class Extend(Scratch):
     def test_output_survives_a_narrow_console_encoding(self):
         # Windows pipes default to cp1252, which cannot print every character a diff may hold
         self.cr("install", "cursor", "--no-mcp", *FAST)
-        rule = self.home / "templates/default/rules/20-coding.mdc"
+        rule = self.home / "templates/default/rules/20-coding.md"
         rule.write_text(rule.read_text(encoding="utf-8") + "- a \u2192 b\n", encoding="utf-8")
         with mock.patch.dict(os.environ, PYTHONIOENCODING="cp1252"):
             r = self.cr("migrate")

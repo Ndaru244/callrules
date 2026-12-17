@@ -53,12 +53,13 @@ AGENT_INFO = {
         label="GitHub Copilot (VS Code, CLI, cloud agent)",
         rules="AGENTS.md (read by Copilot); glob rules in .github/instructions/*.instructions.md (`applyTo`).",
         skills=".agents/skills/ (also read: .github/skills, .claude/skills)",
-        mcp_global="User profile mcp.json (VS Code: command `MCP: Open User Configuration`)",
-        mcp_note="The VS Code key is `servers` (not `mcpServers`). Copilot CLI uses its own config in ~/.copilot.",
+        mcp_global="~/.copilot/mcp-config.json (`mcpServers`; VS Code Copilot harness and Copilot CLI)",
+        mcp_note="`.vscode/mcp.json` (key `servers`) is read by the deprecated VS Code Local harness (removal February 2027). The Copilot harness reads `~/.copilot/mcp-config.json` (key `mcpServers`).",
         docs=["https://docs.github.com/en/copilot/concepts/prompting-and-context/custom-instructions",
               "https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills",
-              "https://code.visualstudio.com/docs/agents/reference/agent-skills-reference"],
-        notes=["Copilot CLI reads MCP from ~/.copilot, not .vscode/mcp.json: paste by hand if you use the CLI."]),
+              "https://code.visualstudio.com/docs/agents/reference/agent-skills-reference",
+              "https://code.visualstudio.com/docs/agents/reference/mcp-configuration"],
+        notes=["The Copilot harness and CLI read MCP from ~/.copilot/mcp-config.json, which callrules does not write (it never touches your home folder): paste the snippet there by hand."]),
     "generic": dict(
         label="Generic (AGENTS.md + .agents/skills)",
         rules="AGENTS.md (cross-agent standard: opencode, Windsurf, Zed, Aider, etc.). Conditional rules go into AGENTS.md.",
@@ -114,10 +115,10 @@ def mcp_snippet(m, sel, agent):
     if not sel["mcp"]:
         return None
     if agent == "codex":
-        return "toml", toml_servers({n: mcp_entry(m["mcp"][n], "codex") for n in sel["mcp"]}).rstrip() + "\n"
+        return "toml", toml_servers({n: mcp_entry(m["mcp"][n], "codex", portable=True) for n in sel["mcp"]}).rstrip() + "\n"
     key = MCP_FILES.get(agent, (None, "mcpServers"))[1]
     ag = agent if agent in MCP_FILES else "cursor"
-    return "json", json.dumps({key: {n: mcp_entry(m["mcp"][n], ag) for n in sel["mcp"]}}, indent=2) + "\n"
+    return "json", json.dumps({key: {n: mcp_entry(m["mcp"][n], ag, portable=True) for n in sel["mcp"]}}, indent=2) + "\n"
 
 
 def kit_readme(m, agent, kitdir, profile, title):
@@ -162,19 +163,19 @@ def kit_readme(m, agent, kitdir, profile, title):
     (kitdir / "README.md").write_text(encoding="utf-8", newline="\n", data="\n".join(L) + "\n")
 
 
-def build(merge_local=False, agents=None, names=None):
+def build(merge_local=False, agents=None, names=None, write=True):
     """Render kits/<profile>/<agent>/ for the given agents x profiles (default: all of both); other kits stay.
     merge_local=True also applies local/ (config, overlays, personal profiles)."""
     import callruleslib.manifest as mf
     prev = mf.merge_local
     mf.merge_local = merge_local
     try:
-        return _build(agents or list(AGENTS), names)
+        return _build(agents or list(AGENTS), names, write)
     finally:
         mf.merge_local = prev
 
 
-def _build(agents, names):
+def _build(agents, names, write=True):
     m = manifest()
     errs = check_sources(m)[0]
     if errs:
@@ -185,6 +186,12 @@ def _build(agents, names):
         if p not in allp:
             unknown("profile", p, list(allp))
     final = ROOT / "kits"
+    if not write:
+        print(f"build -> {final}  ({len(names)} profile x {len(agents)} agent)")
+        for p in names:
+            for a in agents:
+                print(f"  {'~' if (final / p / a).exists() else '+'} kits/{p}/{a}")
+        return
     tmp = ROOT / "kits.tmp"
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -252,6 +259,6 @@ def kit_list(as_json=False):
     if as_json:
         return dump(rows)
     if not rows:
-        print("no kits yet: callrules kit build")
+        print("no kits yet: callrules kit build all -y")
     for r in rows:
         print(f"  {r['profile']:20} {r['agent']:12} {mb(r['size']):>9}  {r['path']}/")

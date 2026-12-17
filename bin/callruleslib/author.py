@@ -1,8 +1,8 @@
 import json, os, re, shutil, subprocess, tomllib
 
 from callruleslib.doctor import check_sources
-from callruleslib.manifest import default_rules, manifest, parse_fm
-from callruleslib.paths import (DEFAULT_DIR, LEGACY_LOCAL, LOCAL, LOCAL_PROFILES, OVERLAY, PROFILES_DIR, ROOT, RULES_DIR, die,
+from callruleslib.manifest import default_rules, manifest, parse_fm, rule_path
+from callruleslib.paths import (DEFAULT_DIR, LEGACY_LOCAL, LOCAL, LOCAL_PROFILES, OVERLAY, PROFILES_DIR, ROOT, die,
                                 local_config)
 
 MANIFEST = ROOT / "manifest.toml"
@@ -104,19 +104,19 @@ def remove_block(text, name):
 def sync_precedence():
     """The callrules rule list in the 00-main Precedence = every rule shipped in templates/."""
     rules = sorted(default_rules())
-    main = RULES_DIR / "00-main.mdc"
+    main = rule_path("00-main")
     if main.exists():
         edit_text(main, lambda t: re.sub(r"(any rule other than )[^;]+;", lambda mm: mm.group(1) + ", ".join(rules) + ";", t, count=1))
 
 
-def finish(note="write the content, then `callrules doctor` and `callrules kit build`"):
+def finish(note="write the content, then `callrules doctor` and `callrules kit build all -y`"):
     errs, warns, _, _ = check_sources(manifest())
     for e in errs:
         print("  ERROR " + e)
     for w in warns:
         print("  warn  " + w)
     if errs:
-        die("fix the errors above, then `callrules kit build`")
+        die("fix the errors above, then `callrules kit build all -y`")
     print(f"  next: {note}")
 
 

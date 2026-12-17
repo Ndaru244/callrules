@@ -5,20 +5,18 @@ title: ""
 labels: bug
 ---
 
-## What happened
-
-Command:
+## Command
 
 ```bash
-callrules --version
+callrules
 ```
 
-What you expected:
+## Expected
 
-What happened instead:
+## Actual
 
 ## Environment
 
 - callrules version (`callrules --version`):
 - OS:
-- Agent (`-a`):
+- Agent:

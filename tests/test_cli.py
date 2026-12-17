@@ -55,11 +55,11 @@ class Cli(Scratch):
 
     def test_rule_new_to_one_profile_lives_in_its_folder(self):
         self.home_cr("rule", "new", "35-api", "-d", "API handlers", "-g", "**/api/**", "--to", "backend-template", "-y")
-        self.assertTrue((self.home / "templates/profiles/backend-template/rules/35-api.mdc").is_file())
+        self.assertTrue((self.home / "templates/profiles/backend-template/rules/35-api.md").is_file())
         rows = {r["rule"]: r for r in json.loads(self.home_cr("rule", "list", "--json").stdout)}
         self.assertEqual(rows["35-api"]["profiles"], ["backend-template"])
         self.home_cr("rule", "remove", "35-api", "-y")
-        self.assertFalse((self.home / "templates/profiles/backend-template/rules/35-api.mdc").exists())
+        self.assertFalse((self.home / "templates/profiles/backend-template/rules/35-api.md").exists())
         self.assertEqual(self.home_cr("rule", "remove", "00-main", "-y", ok=False).returncode, 2)
 
     def test_mcp_add_list_remove(self):
@@ -87,11 +87,17 @@ class Cli(Scratch):
         self.assertIn("anti-slop", packs)
         self.assertEqual(json.loads(self.home_cr("kit", "list", "--json").stdout), [])
 
+    def test_kit_build_previews_without_yes(self):
+        out = self.home_cr("kit", "build", "claude", "backend-template").stdout
+        self.assertIn("kits/backend-template/claude", out)
+        self.assertIn("(preview) nothing written", out)
+        self.assertEqual(json.loads(self.home_cr("kit", "list", "--json").stdout), [])
+
     def test_kit_build_one_combination(self):
-        self.home_cr("kit", "build", "claude", "backend-template")
+        self.home_cr("kit", "build", "claude", "backend-template", "-y")
         rows = json.loads(self.home_cr("kit", "list", "--json").stdout)
         self.assertEqual([(r["profile"], r["agent"]) for r in rows], [("backend-template", "claude")])
-        self.home_cr("kit", "build", "default")
+        self.home_cr("kit", "build", "default", "-y")
         self.assertEqual(len(json.loads(self.home_cr("kit", "list", "--json").stdout)), 2)
 
     def test_numbered_prompt_and_wizard_pick(self):

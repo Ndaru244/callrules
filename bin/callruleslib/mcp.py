@@ -28,12 +28,12 @@ def resolve_command(cmd):
     return cmd if os.path.isabs(cmd) or "/" in cmd or os.sep in cmd else (shutil.which(cmd) or cmd)
 
 
-def resolve_args(args):
-    """`{browser}` -> installed Chromium-based browser; none -> drop it with the preceding flag (Playwright uses its own Chromium)."""
+def resolve_args(args, portable=False):
+    """`{browser}` -> installed Chromium-based browser; none (or portable) -> drop it with the preceding flag (Playwright uses its own Chromium)."""
     out, browser = [], None
     for x in args:
         if "{browser}" in x:
-            browser = browser or find_browser()
+            browser = None if portable else browser or find_browser()
             if not browser:
                 if out and out[-1].startswith("--"):
                     out.pop()
@@ -43,12 +43,13 @@ def resolve_args(args):
     return out
 
 
-def mcp_entry(cfg, agent):
+def mcp_entry(cfg, agent, portable=False):
+    """portable=True (kits): bare command and no machine paths, so a kit works on another machine."""
     if "url" in cfg:
         u = cfg["url"]
         return {"cursor": {"url": u}, "claude": {"type": "http", "url": u}, "antigravity": {"serverUrl": u},
                 "gemini": {"httpUrl": u}, "copilot": {"type": "http", "url": u}, "codex": {"url": u}}[agent]
-    return {"command": resolve_command(cfg["command"]), "args": resolve_args(cfg.get("args", []))}
+    return {"command": cfg["command"] if portable else resolve_command(cfg["command"]), "args": resolve_args(cfg.get("args", []), portable)}
 
 
 def mcp_digest(e):

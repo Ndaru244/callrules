@@ -4,7 +4,7 @@ from callruleslib.install import status
 from callruleslib.manifest import (Rule, default_rules, fm_description, load_rule, manifest, parse_fm, profiles, resolve_profile,
                                    rule_path, skill_md, use_local)
 from callruleslib.mcp import find_browser, mcp_entry
-from callruleslib.paths import (AGENTS, LEGACY_LOCAL, LOCAL, LOCAL_DIR, ROOT, RULES_DIR, TEMPLATES, TODO_MARK, VERSION, local_config,
+from callruleslib.paths import (AGENTS, LEGACY_LOCAL, LOCAL, LOCAL_DIR, ROOT, TEMPLATES, TODO_MARK, VERSION, local_config,
                                 source_dirs)
 
 TOOLS = [
@@ -102,15 +102,17 @@ def check_sources(m):
     shipped = [f for d in source_dirs() for f in sorted((d / "rules").glob("*"))]
     seen = {}
     for f in shipped:
-        if f.name in seen:
-            errs.append(f"duplicate rule {f.name}: {seen[f.name].relative_to(ROOT)}, {f.relative_to(ROOT)}")
-        seen.setdefault(f.name, f)
+        if f.stem in seen:
+            errs.append(f"duplicate rule {f.stem}: {seen[f.stem].relative_to(ROOT)}, {f.relative_to(ROOT)}")
+        seen.setdefault(f.stem, f)
     for f in shipped + sorted((LOCAL_DIR / "rules").glob("*")):
         own = f.parent == LOCAL_DIR / "rules"
-        if f.suffix != ".mdc":
-            warns.append(f"rule {f.name}: not .mdc (ignored)")
+        if f.suffix not in (".md", ".mdc"):
+            warns.append(f"rule {f.name}: not .md (ignored)")
             continue
-        if own and f.name in seen:
+        if f.suffix == ".mdc" and not own:
+            warns.append(f"rule {f.name}: legacy .mdc; rename to .md and use `scope:`")
+        if own and f.stem in seen:
             warns.append(f"rule local/rules/{f.name}: same name as a default rule, so it is ignored; rename it")
         r = Rule(f.stem, f.read_text(encoding="utf-8"))
         if not re.match(r"^\d\d-[a-z0-9-]+$", r.name):
@@ -121,7 +123,7 @@ def check_sources(m):
             warns.append(f"rule {f.name}: empty description")
         num = int(r.name[:2]) if r.name[:2].isdigit() else -1
         if r.always and 30 <= num <= 49:
-            warns.append(f"rule {f.name}: alwaysApply in range 30-49 (should be glob)")
+            warns.append(f"rule {f.name}: scope: always in range 30-49 (should be glob)")
         if not r.always and not r.globs:
             warns.append(f"rule {f.name}: neither always nor globs (manual only)")
         if own and f.stem not in used_rules and use_local():
@@ -133,7 +135,7 @@ def check_sources(m):
     for sk in [*(f for d in source_dirs() for f in (d / "skills" / "local").glob("*/SKILL.md")), *(LOCAL_DIR / "skills").glob("*/SKILL.md")]:
         if TODO_MARK in sk.read_text(encoding="utf-8", errors="replace"):
             warns.append(f"skill {sk.parent.name}: still contains placeholder `{TODO_MARK}`")
-    main = RULES_DIR / "00-main.mdc"
+    main = rule_path("00-main")
     if main.exists():
         txt = main.read_text(encoding="utf-8")
         for r in sorted(default_rules()):
@@ -165,8 +167,30 @@ def check_sources(m):
         srcs = [ROOT / "manifest.toml", LOCAL, LEGACY_LOCAL, ROOT / "bin" / "callrules", ROOT / "bin" / "callruleslib", TEMPLATES]
         newest = max((f.stat().st_mtime for s in srcs if s.exists() for f in ([s] if s.is_file() else s.rglob("*")) if f.is_file() and "__pycache__" not in f.parts), default=0)
         if newest > stamp.stat().st_mtime:
-            infos.append("kits/ is older than the sources -> callrules kit build")
+            infos.append("kits/ is older than the sources -> callrules kit build all -y")
     return errs, warns, infos, resolved
+
+
+def newest_tag(ls_remote):
+    """Highest vX.Y.Z in `git ls-remote --tags` output, as a tuple, or None."""
+    tags = [tuple(map(int, m.groups())) for m in re.finditer(r"refs/tags/v(\d+)\.(\d+)\.(\d+)$", ls_remote, re.M)]
+    return max(tags, default=None)
+
+
+def update_notice():
+    """Checkout newer than VERSION on its git remote -> one line; else None. Only in a terminal; any git failure is silent
+    (no .git, no remote, offline). Read-only: `git ls-remote` does not touch the checkout."""
+    from callruleslib.ui import interactive
+    if not interactive() or not (ROOT / ".git").exists():
+        return None
+    try:
+        r = subprocess.run(["git", "-C", str(ROOT), "ls-remote", "--tags", "--refs", "origin"], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    top = newest_tag(r.stdout) if r.returncode == 0 else None
+    if top and top > tuple(map(int, VERSION.split("."))):
+        return f"callrules {'.'.join(map(str, top))} is available (installed {VERSION}): `git -C {ROOT} pull`, then `callrules migrate -y` in each project"
+    return None
 
 
 def doctor(target=None, check_mcp=False, profile=None):
@@ -185,8 +209,9 @@ def doctor(target=None, check_mcp=False, profile=None):
         print("  warn  " + w)
     if not errs and not warns:
         print("  OK")
-    for i in infos:
-        print("  info  " + i)
+    for i in [*infos, update_notice()]:
+        if i:
+            print("  info  " + i)
     notes = [o for o in m.get("overlap", []) if o.get("kind") == "note"]
     if notes:
         print("  overlaps already resolved:")

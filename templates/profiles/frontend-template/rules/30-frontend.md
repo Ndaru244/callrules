@@ -1,7 +1,8 @@
 ---
 description: When editing web UI (markup, styles, components, user-visible text)
-globs: **/*.tsx,**/*.jsx,**/*.vue,**/*.svelte,**/*.astro,**/*.html,**/*.css,**/*.scss
-alwaysApply: false
+scope: glob
+globs:
+  - "**/*.{tsx,jsx,vue,svelte,astro,html,css,scss}"
 ---
 
 # UI

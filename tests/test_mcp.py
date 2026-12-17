@@ -51,7 +51,7 @@ class Mcp(Scratch):
         (mine / "profile.toml").write_text('mcp = ["context7"]\ndrop = ["codebase-memory-mcp"]\n', encoding="utf-8")
         (mine / "mcp").mkdir()
         (mine / "mcp/docs.toml").write_text('url = "https://example.com/mcp"\n', encoding="utf-8")
-        self.cr("kit", "build", "all", "--local", cwd=self.home)
+        self.cr("kit", "build", "all", "--local", "-y", cwd=self.home)
         self.assertIn("personal kit", (self.home / "kits/README.md").read_text(encoding="utf-8"))
         for agent in ("cursor", "claude", "codex", "gemini", "antigravity", "copilot", "generic"):
             lock = json.loads((self.home / "kits/mine" / agent / "files/.callrules.lock").read_text(encoding="utf-8"))

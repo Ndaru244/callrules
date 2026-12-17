@@ -40,7 +40,7 @@ class Install(Base):
     def test_codex_gets_conditional_sections(self):
         self.cr("install", "codex", *FAST)
         txt = (self.t / "AGENTS.md").read_text(encoding="utf-8")
-        self.assertIn("## Conditional: When reading or editing code files", txt)
+        self.assertIn("# 20-coding (conditional): When reading or editing code files", txt)
         self.assertIn("[mcp_servers.codebase-memory-mcp]", (self.t / ".codex/config.toml").read_text(encoding="utf-8"))
 
     def test_no_symlink_to_repo(self):
