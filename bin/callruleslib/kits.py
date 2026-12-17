@@ -53,12 +53,13 @@ AGENT_INFO = {
         label="GitHub Copilot (VS Code, CLI, cloud agent)",
         rules="AGENTS.md (read by Copilot); glob rules in .github/instructions/*.instructions.md (`applyTo`).",
         skills=".agents/skills/ (also read: .github/skills, .claude/skills)",
-        mcp_global="User profile mcp.json (VS Code: command `MCP: Open User Configuration`)",
-        mcp_note="The VS Code key is `servers` (not `mcpServers`). Copilot CLI uses its own config in ~/.copilot.",
+        mcp_global="~/.copilot/mcp-config.json (`mcpServers`; VS Code Copilot harness and Copilot CLI)",
+        mcp_note="`.vscode/mcp.json` (key `servers`) is read by the deprecated VS Code Local harness (removal February 2027). The Copilot harness reads `~/.copilot/mcp-config.json` (key `mcpServers`).",
         docs=["https://docs.github.com/en/copilot/concepts/prompting-and-context/custom-instructions",
               "https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills",
-              "https://code.visualstudio.com/docs/agents/reference/agent-skills-reference"],
-        notes=["Copilot CLI reads MCP from ~/.copilot, not .vscode/mcp.json: paste by hand if you use the CLI."]),
+              "https://code.visualstudio.com/docs/agents/reference/agent-skills-reference",
+              "https://code.visualstudio.com/docs/agents/reference/mcp-configuration"],
+        notes=["The Copilot harness and CLI read MCP from ~/.copilot/mcp-config.json, which callrules does not write (it never touches your home folder): paste the snippet there by hand."]),
     "generic": dict(
         label="Generic (AGENTS.md + .agents/skills)",
         rules="AGENTS.md (cross-agent standard: opencode, Windsurf, Zed, Aider, etc.). Conditional rules go into AGENTS.md.",
@@ -114,10 +115,10 @@ def mcp_snippet(m, sel, agent):
     if not sel["mcp"]:
         return None
     if agent == "codex":
-        return "toml", toml_servers({n: mcp_entry(m["mcp"][n], "codex") for n in sel["mcp"]}).rstrip() + "\n"
+        return "toml", toml_servers({n: mcp_entry(m["mcp"][n], "codex", portable=True) for n in sel["mcp"]}).rstrip() + "\n"
     key = MCP_FILES.get(agent, (None, "mcpServers"))[1]
     ag = agent if agent in MCP_FILES else "cursor"
-    return "json", json.dumps({key: {n: mcp_entry(m["mcp"][n], ag) for n in sel["mcp"]}}, indent=2) + "\n"
+    return "json", json.dumps({key: {n: mcp_entry(m["mcp"][n], ag, portable=True) for n in sel["mcp"]}}, indent=2) + "\n"
 
 
 def kit_readme(m, agent, kitdir, profile, title):

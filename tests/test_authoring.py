@@ -14,17 +14,17 @@ class Authoring(Scratch):
 
     def test_new_rule_glob_registers_and_syncs_precedence(self):
         self.cr("rule", "new", "35-api", "-d", "When editing API handlers", "-g", "**/api/**", "-y", cwd=self.home)
-        txt = (self.home / "templates/default/rules/35-api.mdc").read_text(encoding="utf-8")
-        self.assertIn("globs: **/api/**\nalwaysApply: false", txt)
-        self.assertIn("30-frontend, 35-api, 40-versioning;", (self.home / "templates/default/rules/00-main.mdc").read_text(encoding="utf-8"))
+        txt = (self.home / "templates/default/rules/35-api.md").read_text(encoding="utf-8")
+        self.assertIn("scope: glob\nglobs:\n  - \"**/api/**\"", txt)
+        self.assertIn("30-frontend, 35-api, 40-versioning;", (self.home / "templates/default/rules/00-main.md").read_text(encoding="utf-8"))
         self.assertIn("35-api", self.show("backend-template")["rules"])
         self.assertIn("placeholder", self.cr("doctor", cwd=self.home).stdout)
 
     def test_new_rule_ranges(self):
         self.cr("rule", "new", "15-net", "-d", "Network limits", "-y", cwd=self.home)
-        self.assertIn("alwaysApply: true", (self.home / "templates/default/rules/15-net.mdc").read_text(encoding="utf-8"))
+        self.assertIn("scope: always", (self.home / "templates/default/rules/15-net.md").read_text(encoding="utf-8"))
         self.cr("rule", "new", "25-tests", "-d", "When editing tests", "-y", cwd=self.home)
-        self.assertIn("**/*.ts", (self.home / "templates/default/rules/25-tests.mdc").read_text(encoding="utf-8"))
+        self.assertIn("**/*.{ts,tsx", (self.home / "templates/default/rules/25-tests.md").read_text(encoding="utf-8"))
         r = self.cr("rule", "new", "55-design", "-d", "x", "-y", cwd=self.home, ok=False)
         self.assertIn("project", r.stderr)
         self.assertNotEqual(self.cr("rule", "new", "40-db", "-d", "x", "-y", cwd=self.home, ok=False).returncode, 0)
@@ -36,7 +36,7 @@ class Authoring(Scratch):
         self.cr("skill", "new", "my-gone", "-d", "Use when gone.", "--local", "-y", cwd=self.home)
         self.cr("rule", "remove", "55-gone", "-y", cwd=self.home)
         self.cr("skill", "remove", "my-gone", "-y", cwd=self.home)
-        self.assertFalse((self.home / "local/rules/55-gone.mdc").exists())
+        self.assertFalse((self.home / "local/rules/55-gone.md").exists())
         self.assertFalse((self.home / "local/skills/my-gone").exists())
         loc = tomllib.loads((self.home / "local/config.toml").read_text(encoding="utf-8"))
         overlay = tomllib.loads((self.home / "local/profiles/default/profile.toml").read_text(encoding="utf-8"))
@@ -44,8 +44,8 @@ class Authoring(Scratch):
         self.assertNotIn("my-gone", loc.get("skills", {}))
         self.cr("rule", "new", "35-api", "-d", "When editing API handlers", "-g", "**/api/**", "-y", cwd=self.home)
         self.cr("rule", "remove", "35-api", "-y", cwd=self.home)
-        self.assertFalse((self.home / "templates/default/rules/35-api.mdc").exists())
-        self.assertNotIn("35-api", (self.home / "templates/default/rules/00-main.mdc").read_text(encoding="utf-8"))
+        self.assertFalse((self.home / "templates/default/rules/35-api.md").exists())
+        self.assertNotIn("35-api", (self.home / "templates/default/rules/00-main.md").read_text(encoding="utf-8"))
 
     def test_new_skill(self):
         self.cr("skill", "new", "release-notes", "-d", "Use when writing release notes.", "--to", "frontend-template,backend-template", "-y", cwd=self.home)
@@ -85,13 +85,13 @@ class Authoring(Scratch):
 
     def test_new_local_rule_and_skill(self):
         manifest_before = (self.home / "manifest.toml").read_text(encoding="utf-8")
-        main_before = (self.home / "templates/default/rules/00-main.mdc").read_text(encoding="utf-8")
+        main_before = (self.home / "templates/default/rules/00-main.md").read_text(encoding="utf-8")
         self.cr("rule", "new", "55-gnome", "-d", "When editing GNOME extensions", "-g", "**/extension.js", "--local", "-y", cwd=self.home)
         self.cr("rule", "new", "95-style", "-d", "My answer style", "--always", "--local", "-y", cwd=self.home)
         self.cr("skill", "new", "my-flow", "-d", "Use when releasing my apps.", "--local", "-y", cwd=self.home)
         self.assertEqual((self.home / "manifest.toml").read_text(encoding="utf-8"), manifest_before)
-        self.assertEqual((self.home / "templates/default/rules/00-main.mdc").read_text(encoding="utf-8"), main_before)
-        self.assertIn("alwaysApply: true", (self.home / "local/rules/95-style.mdc").read_text(encoding="utf-8"))
+        self.assertEqual((self.home / "templates/default/rules/00-main.md").read_text(encoding="utf-8"), main_before)
+        self.assertIn("scope: always", (self.home / "local/rules/95-style.md").read_text(encoding="utf-8"))
         import tomllib
         loc = tomllib.loads((self.home / "local/config.toml").read_text(encoding="utf-8"))
         overlay = tomllib.loads((self.home / "local/profiles/default/profile.toml").read_text(encoding="utf-8"))
@@ -183,6 +183,6 @@ class Authoring(Scratch):
         self.assertFalse((self.home / "templates/extras/skills/vendor/demo").exists())
 
     def test_build_refuses_broken_sources(self):
-        (self.home / "templates/default/rules/00-main.mdc").unlink()
+        (self.home / "templates/default/rules/00-main.md").unlink()
         r = self.cr("kit", "build", "all", cwd=self.home, ok=False)
         self.assertIn("build aborted", r.stderr)

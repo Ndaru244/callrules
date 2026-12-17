@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Changed (breaking: rule sources)
+
+- Rule sources in `templates/` are `NN-name.md` with agent-neutral frontmatter: `scope: always|glob`, `globs:` as a YAML list. `{a,b}` is allowed in a glob.
+- Legacy `.mdc`, `alwaysApply:`, and comma-separated `globs:` are still read, so rules in `local/` keep working. `doctor` warns on a legacy `.mdc`.
+- `rule new` writes the new format.
+- Reason: `.mdc`, `alwaysApply`, and a comma-joined `globs` string are Cursor's format. A comma-joined string cannot hold `**/*.{ts,tsx}`. Each agent file is generated from the neutral source.
+- Cursor output moved to `bin/callruleslib/cursor.py`. Agents that take a comma-separated glob string (Cursor, Antigravity, Copilot) get braces expanded. Claude receives braces unchanged in `paths:`.
+- `AGENTS.md` rules are headings named after the rule: `# 00-main: ...`, `# 20-coding (conditional): ...` with the globs listed. Reason: the Precedence list in `00-main` names rules, and rules in `AGENTS.md` had no names. Cost: +297 characters (about +75 tokens).
+
+### Fixed
+
+- Kit MCP files hold bare commands and no machine paths (no `/home/...`, no `--executable-path`). `callrules install` still writes full paths because GUI agents can have a different `PATH`.
+- Copilot kit notes: the Copilot harness and CLI read MCP from `~/.copilot/mcp-config.json`. `.vscode/mcp.json` remains the project file for the deprecated Local harness (removal February 2027).
+
+### Docs
+
+- Shortened: `README.md`, `templates/README.md`, `docs/agents.md`, `CONTRIBUTING.md`, `skills/README.md`, `.github/`.
+- `docs/agents.md` re-verified (2026-12-18). `.github/SECURITY.md`: supported version 0.4.x.
+
 ## 0.4.0 — 2026-12-15
 
 - New: `skills/SKILL.md` and `skills/README.md` teach an AI agent to run callrules (copy as a skill or paste as a prompt). Not part of any profile.

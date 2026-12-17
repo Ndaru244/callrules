@@ -55,11 +55,11 @@ class Cli(Scratch):
 
     def test_rule_new_to_one_profile_lives_in_its_folder(self):
         self.home_cr("rule", "new", "35-api", "-d", "API handlers", "-g", "**/api/**", "--to", "backend-template", "-y")
-        self.assertTrue((self.home / "templates/profiles/backend-template/rules/35-api.mdc").is_file())
+        self.assertTrue((self.home / "templates/profiles/backend-template/rules/35-api.md").is_file())
         rows = {r["rule"]: r for r in json.loads(self.home_cr("rule", "list", "--json").stdout)}
         self.assertEqual(rows["35-api"]["profiles"], ["backend-template"])
         self.home_cr("rule", "remove", "35-api", "-y")
-        self.assertFalse((self.home / "templates/profiles/backend-template/rules/35-api.mdc").exists())
+        self.assertFalse((self.home / "templates/profiles/backend-template/rules/35-api.md").exists())
         self.assertEqual(self.home_cr("rule", "remove", "00-main", "-y", ok=False).returncode, 2)
 
     def test_mcp_add_list_remove(self):

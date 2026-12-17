@@ -1,7 +1,9 @@
 ---
 description: When changing the callrules generator
-globs: bin/callrules,bin/callruleslib/**/*.py
-alwaysApply: false
+scope: glob
+globs:
+  - "bin/callrules"
+  - "bin/callruleslib/**/*.py"
 checkoutOnly: true
 ---
 

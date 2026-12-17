@@ -4,7 +4,7 @@ from callruleslib.install import status
 from callruleslib.manifest import (Rule, default_rules, fm_description, load_rule, manifest, parse_fm, profiles, resolve_profile,
                                    rule_path, skill_md, use_local)
 from callruleslib.mcp import find_browser, mcp_entry
-from callruleslib.paths import (AGENTS, LEGACY_LOCAL, LOCAL, LOCAL_DIR, ROOT, RULES_DIR, TEMPLATES, TODO_MARK, VERSION, local_config,
+from callruleslib.paths import (AGENTS, LEGACY_LOCAL, LOCAL, LOCAL_DIR, ROOT, TEMPLATES, TODO_MARK, VERSION, local_config,
                                 source_dirs)
 
 TOOLS = [
@@ -102,15 +102,17 @@ def check_sources(m):
     shipped = [f for d in source_dirs() for f in sorted((d / "rules").glob("*"))]
     seen = {}
     for f in shipped:
-        if f.name in seen:
-            errs.append(f"duplicate rule {f.name}: {seen[f.name].relative_to(ROOT)}, {f.relative_to(ROOT)}")
-        seen.setdefault(f.name, f)
+        if f.stem in seen:
+            errs.append(f"duplicate rule {f.stem}: {seen[f.stem].relative_to(ROOT)}, {f.relative_to(ROOT)}")
+        seen.setdefault(f.stem, f)
     for f in shipped + sorted((LOCAL_DIR / "rules").glob("*")):
         own = f.parent == LOCAL_DIR / "rules"
-        if f.suffix != ".mdc":
-            warns.append(f"rule {f.name}: not .mdc (ignored)")
+        if f.suffix not in (".md", ".mdc"):
+            warns.append(f"rule {f.name}: not .md (ignored)")
             continue
-        if own and f.name in seen:
+        if f.suffix == ".mdc" and not own:
+            warns.append(f"rule {f.name}: legacy .mdc; rename to .md and use `scope:`")
+        if own and f.stem in seen:
             warns.append(f"rule local/rules/{f.name}: same name as a default rule, so it is ignored; rename it")
         r = Rule(f.stem, f.read_text(encoding="utf-8"))
         if not re.match(r"^\d\d-[a-z0-9-]+$", r.name):
@@ -121,7 +123,7 @@ def check_sources(m):
             warns.append(f"rule {f.name}: empty description")
         num = int(r.name[:2]) if r.name[:2].isdigit() else -1
         if r.always and 30 <= num <= 49:
-            warns.append(f"rule {f.name}: alwaysApply in range 30-49 (should be glob)")
+            warns.append(f"rule {f.name}: scope: always in range 30-49 (should be glob)")
         if not r.always and not r.globs:
             warns.append(f"rule {f.name}: neither always nor globs (manual only)")
         if own and f.stem not in used_rules and use_local():
@@ -133,7 +135,7 @@ def check_sources(m):
     for sk in [*(f for d in source_dirs() for f in (d / "skills" / "local").glob("*/SKILL.md")), *(LOCAL_DIR / "skills").glob("*/SKILL.md")]:
         if TODO_MARK in sk.read_text(encoding="utf-8", errors="replace"):
             warns.append(f"skill {sk.parent.name}: still contains placeholder `{TODO_MARK}`")
-    main = RULES_DIR / "00-main.mdc"
+    main = rule_path("00-main")
     if main.exists():
         txt = main.read_text(encoding="utf-8")
         for r in sorted(default_rules()):

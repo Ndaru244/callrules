@@ -1,6 +1,6 @@
 ---
 description: How to pick skills, MCP tools, and CLIs, and what is off-limits
-alwaysApply: true
+scope: always
 ---
 
 # Chat and planning

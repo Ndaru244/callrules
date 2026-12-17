@@ -33,7 +33,7 @@ def manifest():
 
 def default_rules():
     """Rule names shipped in templates/. Any other rule is the user's own and wins over them."""
-    return {f.stem for d in source_dirs() for f in (d / "rules").glob("*.mdc")}
+    return {f.stem for d in source_dirs() for f in rule_files(d)}
 
 
 CORE = ("00-main", "10-dynamic-access")
@@ -76,7 +76,7 @@ def label(name, dirs):
 
 def resolve_profile(m, name, allp=None):
     """default first, then `extends` depth-first, then the profile itself; each with its personal overlay.
-    A folder contributes its rules/*.mdc, registered skills under skills/, and mcp/*.toml; profile.toml adds by
+    A folder contributes its rules/*.md, registered skills under skills/, and mcp/*.toml; profile.toml adds by
     name; `drop` removes from the final set. -> (sel, errs)."""
     allp = allp or profiles()
     errs, order, stack = [], [], []
@@ -110,7 +110,7 @@ def resolve_profile(m, name, allp=None):
             data = read_profile(d)
             for k in sorted(set(data) - PROFILE_KEYS):
                 errs.append(f"{(d / 'profile.toml').relative_to(ROOT)}: unknown key {k}")
-            for f in sorted((d / "rules").glob("*.mdc")):
+            for f in rule_files(d):
                 add("rules", f.stem)
             for k, c in m["skills"].items():
                 if (ROOT / c["path"]).is_relative_to(d / "skills"):
@@ -131,7 +131,7 @@ def resolve_profile(m, name, allp=None):
     sel["rules"].sort()
     for r in CORE:
         if r not in sel["rules"]:
-            errs.append(f"profile {name}: core rule {r} missing (templates/default/rules/{r}.mdc)")
+            errs.append(f"profile {name}: core rule {r} missing (templates/default/rules/{r}.md)")
     for r in sel["rules"]:
         if not rule_path(r).exists():
             errs.append(f"profile {name}: rule {r} not found")
@@ -145,7 +145,7 @@ def resolve_profile(m, name, allp=None):
 
 
 def parse_fm(text):
-    """-> (dict, body, raw_frontmatter). Simple key: value parser (enough for .mdc/SKILL.md)."""
+    """-> (dict, body, raw_frontmatter). Simple parser: `key: value`, and `key:` followed by `- item` lines (a list)."""
     if not text.startswith("---"):
         return {}, text, ""
     end = text.find("\n---", 3)
@@ -153,21 +153,55 @@ def parse_fm(text):
         return {}, text, ""
     raw = text[3:end].strip("\n")
     body = text[end + 4:].lstrip("\n")
-    d = {}
+    d, key = {}, None
     for line in raw.splitlines():
         m = re.match(r"^([A-Za-z_-]+):\s*(.*)$", line)
         if m:
-            d[m.group(1)] = m.group(2).strip()
+            key = m.group(1)
+            d[key] = m.group(2).strip()
+            continue
+        m = re.match(r"^\s+-\s*(.*)$", line)
+        if m and key and (d[key] == "" or isinstance(d[key], list)):
+            d[key] = [*d[key], m.group(1).strip()] if d[key] else [m.group(1).strip()]
     return d, body, raw
+
+
+def split_globs(s):
+    """Comma-separated globs; commas inside {a,b} stay."""
+    out, depth, cur = [], 0, ""
+    for ch in s:
+        depth += (ch == "{") - (ch == "}" and depth > 0)
+        if ch == "," and depth == 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    return [x.strip().strip('"').strip("'") for x in [*out, cur] if x.strip()]
+
+
+def expand_braces(g):
+    """`**/*.{ts,tsx}` -> [`**/*.ts`, `**/*.tsx`], for agents that take a comma-separated glob string."""
+    m = re.search(r"\{([^{}]*)\}", g)
+    if not m:
+        return [g]
+    return [x for alt in m.group(1).split(",") for x in expand_braces(g[:m.start()] + alt + g[m.end():])]
+
+
+def rule_files(d):
+    """A folder's rules/*.md (and legacy *.mdc); .md wins on the same name."""
+    by = {f.stem: f for f in sorted((d / "rules").glob("*.mdc"))}
+    by.update({f.stem: f for f in sorted((d / "rules").glob("*.md"))})
+    return [by[k] for k in sorted(by)]
 
 
 class Rule:
     def __init__(self, name, text):
         self.name, self.text = name, text
         self.fm, self.body, self.raw = parse_fm(text)
-        self.always = self.fm.get("alwaysApply", "").lower() == "true"
-        g = self.fm.get("globs", "").strip().strip('"').strip("'")
-        self.globs = [x.strip() for x in g.split(",") if x.strip()]
+        scope = self.fm.get("scope", "").lower()
+        self.always = scope == "always" if scope else str(self.fm.get("alwaysApply", "")).lower() == "true"
+        g = self.fm.get("globs", "")
+        self.globs = [x.strip('"\'') for x in g if x.strip('"\'')] if isinstance(g, list) else split_globs(g)
 
 
 USER_DEFAULTS = {"name": "the user", "language": "the language the user writes in", "private_paths": []}
@@ -185,10 +219,10 @@ def render(text, m=None):
 
 
 def rule_path(name):
-    """templates/{default,profiles/*,extras}/rules/<name>.mdc, else the user's own local/rules/ or local/profiles/*/rules/."""
+    """templates/{default,profiles/*,extras}/rules/<name>.md (or legacy .mdc), else the user's own local/rules/ or local/profiles/*/rules/."""
     dirs = [*source_dirs(), LOCAL_DIR, *local_profile_dirs()]
-    return next((d / "rules" / f"{name}.mdc" for d in dirs if (d / "rules" / f"{name}.mdc").exists()),
-                source_dirs()[0] / "rules" / f"{name}.mdc")
+    return next((d / "rules" / f"{name}{e}" for d in dirs for e in (".md", ".mdc") if (d / "rules" / f"{name}{e}").exists()),
+                source_dirs()[0] / "rules" / f"{name}.md")
 
 
 def load_rule(name, m=None):

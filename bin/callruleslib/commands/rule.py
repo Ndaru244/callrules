@@ -4,7 +4,8 @@ import re
 from callruleslib import ui
 from callruleslib.author import RULE_RANGES, edit_profile, finish, forget, profile_toml, sync_precedence
 from callruleslib.commands.profile import placement, rel, used_by
-from callruleslib.manifest import CORE, Rule, load_rule, local_profile_dirs, manifest, rule_path
+from callruleslib.manifest import CORE, Rule, load_rule, local_profile_dirs, manifest, rule_path, split_globs
+from callruleslib.manifest import rule_files as folder_rules
 from callruleslib.paths import LOCAL_DIR, TEMPLATES, TODO_MARK, die, source_dirs
 
 
@@ -28,7 +29,7 @@ def register(sub, common):
 
 def rule_files():
     dirs = [*source_dirs(), LOCAL_DIR, *local_profile_dirs()]
-    return [f for d in dirs for f in sorted((d / "rules").glob("*.mdc"))]
+    return [f for d in dirs for f in folder_rules(d)]
 
 
 def new(a):
@@ -42,21 +43,21 @@ def new(a):
     if rule_path(a.name).exists():
         die(f"already exists: {rel(rule_path(a.name))}")
     base, lists, glob = placement(ui.split(a.to), a.local)
-    path = base / "rules" / f"{a.name}.mdc"
+    path = base / "rules" / f"{a.name}.md"
     if any(f.name[:2] == mm.group(1) for f in rule_files()):
         print(f"  ! number {mm.group(1)} is already used by another rule; allowed, but consider a different number")
     if mode == "always":
-        head = "alwaysApply: true"
+        head = "scope: always"
     else:
-        globs = a.globs or (",".join(load_rule("20-coding").globs) if num < 30 and rule_path("20-coding").exists() else None)
+        globs = split_globs(a.globs) if a.globs else (load_rule("20-coding").globs if num < 30 and rule_path("20-coding").exists() else [])
         if not globs:
             die("glob rules outside 20-29 need --globs, e.g. -g '**/*.sql,**/migrations/**' (or --always)")
-        head = f"globs: {globs}\nalwaysApply: false"
+        head = "scope: glob\nglobs:\n" + "".join(f'  - "{g}"\n' for g in globs).rstrip("\n")
     print(f"  + {rel(path)}  ({'always on' if mode == 'always' else 'glob'})")
     for p in lists:
         print(f"  ~ {rel(profile_toml(p, glob))} rules += {a.name}")
     if not a.local:
-        print("  ~ templates/default/rules/00-main.mdc Precedence")
+        print("  ~ templates/default/rules/00-main.md Precedence")
     if not ui.preview(a.yes):
         return 0
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -78,7 +79,7 @@ def remove(a):
         ui.unknown("rule", a.name, sorted({f.stem for f in rule_files()}))
     shipped = path.is_relative_to(TEMPLATES)
     print(f"  - {rel(path)}")
-    print(f"  ~ every profile.toml that names {a.name}" + (", templates/default/rules/00-main.mdc Precedence" if shipped else ""))
+    print(f"  ~ every profile.toml that names {a.name}" + (", templates/default/rules/00-main.md Precedence" if shipped else ""))
     if not ui.preview(a.yes):
         return 0
     path.unlink()
