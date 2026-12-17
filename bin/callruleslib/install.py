@@ -81,10 +81,10 @@ def demote(body, levels):
 
 def user_section(rules):
     """The user's own rules inside AGENTS.md, set apart and named so they are not read as defaults."""
-    parts = ["## User rules\n\nThese win over every rule above where they conflict."]
+    parts = ["# User rules\n\nThese win over every rule above where they conflict."]
     for r in rules:
         when = "" if r.always else "Only for files matching " + ", ".join(f"`{g}`" for g in r.globs) + ".\n\n"
-        parts.append(f"### {r.name}: {r.fm.get('description', r.name)}\n\n{when}{demote(r.body.strip(), 3)}")
+        parts.append(f"## {r.name}: {r.fm.get('description', r.name)}\n\n{when}{demote(r.body.strip(), 2)}")
     return "\n\n".join(parts)
 
 

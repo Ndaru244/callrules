@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- `AGENTS.md`: `User rules` is a top-level heading and each own rule a second-level heading. It was nested under the last default rule.
 - Kit MCP files hold bare commands and no machine paths (no `/home/...`, no `--executable-path`). `callrules install` still writes full paths because GUI agents can have a different `PATH`.
 - Copilot kit notes: the Copilot harness and CLI read MCP from `~/.copilot/mcp-config.json`. `.vscode/mcp.json` remains the project file for the deprecated Local harness (removal February 2027).
 
