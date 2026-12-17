@@ -6,7 +6,7 @@ callrules writes files into a project and records them in `.callrules.lock`. It 
 
 | Version | Supported |
 |---|---|
-| 0.4.x | yes |
+| 0.5.x | yes |
 | older | no |
 
 ## Reporting

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.1 — 2026-12-18
+## 0.5.0 — 2026-12-18
 
 ### Changed (breaking: rule sources)
 
@@ -25,7 +25,7 @@
 ### Docs
 
 - Shortened: `README.md`, `templates/README.md`, `docs/agents.md`, `CONTRIBUTING.md`, `skills/README.md`, `.github/`.
-- `docs/agents.md` re-verified (2026-12-18). `.github/SECURITY.md`: supported version 0.4.x.
+- `docs/agents.md` re-verified (2026-12-18). `.github/SECURITY.md`: supported version 0.5.x.
 
 ## 0.4.0 — 2026-12-15
 

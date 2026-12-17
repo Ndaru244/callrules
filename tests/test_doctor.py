@@ -10,12 +10,12 @@ class Doctor(Base):
         from unittest import mock
         sys.path.insert(0, str(ROOT / "bin"))
         from callruleslib import doctor
-        out = "a\trefs/tags/v0.4.9\nb\trefs/tags/v0.4.10\nc\trefs/tags/v0.4.0\nd\trefs/tags/nightly\n"
-        self.assertEqual(doctor.newest_tag(out), (0, 4, 10))
+        out = "a\trefs/tags/v0.5.9\nb\trefs/tags/v0.5.10\nc\trefs/tags/v0.5.0\nd\trefs/tags/nightly\n"
+        self.assertEqual(doctor.newest_tag(out), (0, 5, 10))
         self.assertIsNone(doctor.newest_tag(""))
         run = mock.Mock(return_value=mock.Mock(returncode=0, stdout=out))
         with mock.patch("callruleslib.ui.interactive", return_value=True), mock.patch.object(doctor.subprocess, "run", run):
-            self.assertIn("0.4.10 is available", doctor.update_notice())
+            self.assertIn("0.5.10 is available", doctor.update_notice())
             run.return_value = mock.Mock(returncode=128, stdout="")
             self.assertIsNone(doctor.update_notice())
             run.side_effect = OSError
